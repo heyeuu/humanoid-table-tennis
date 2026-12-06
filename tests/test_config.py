@@ -27,6 +27,34 @@ def test_derived_geometry_follows_length() -> None:
     assert config.hit_plane_x == pytest.approx(-1.0)
 
 
+def test_table_frame_conversion_round_trip() -> None:
+    config = TableConfig()
+    world = (1.0, -0.5, 0.9)
+
+    table = config.world_to_table(world)
+
+    assert table == pytest.approx((1.0, -0.5, 0.14))
+    assert config.table_to_world(table) == pytest.approx(world)
+
+
+def test_table_frame_origin_is_table_surface_center() -> None:
+    config = TableConfig()
+    surface_center = (0.0, 0.0, config.surface_height)
+
+    assert config.world_to_table(surface_center) == pytest.approx((0.0, 0.0, 0.0))
+    assert config.table_to_world((0.0, 0.0, 0.0)) == pytest.approx(surface_center)
+
+
+def test_rejects_non_3d_point() -> None:
+    config = TableConfig()
+
+    with pytest.raises(ValueError, match="三维坐标"):
+        config.world_to_table((0.0, 0.0))
+
+    with pytest.raises(ValueError, match="三维坐标"):
+        config.table_to_world((0.0, 0.0))
+
+
 def test_rejects_non_positive_dimension() -> None:
     with pytest.raises(ValidationError):
         TableConfig(length=0.0)

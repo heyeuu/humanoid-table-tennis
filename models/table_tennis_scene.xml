@@ -11,6 +11,15 @@
     <!-- 桌面 -->
     <geom name="tabletop" type="box" size="1.37 0.7625 0.0125"
           pos="0 0 0.7475" rgba="0.10 0.30 0.55 1"/>
+    <!-- 桌面坐标系：原点在球台上表面中心，方向与 world 一致。 -->
+    <site name="table_center" pos="0 0 0.76" size="0.02" rgba="1 1 0 1"/>
+    <!-- 桌面坐标系调试轴：红=x（对侧），绿=y（机器人左侧），蓝=z（向上）。 -->
+    <geom name="table_frame_x" type="capsule" fromto="0 0 0.76 0.2 0 0.76"
+          size="0.003" rgba="1 0 0 1" contype="0" conaffinity="0"/>
+    <geom name="table_frame_y" type="capsule" fromto="0 0 0.76 0 0.2 0.76"
+          size="0.003" rgba="0 1 0 1" contype="0" conaffinity="0"/>
+    <geom name="table_frame_z" type="capsule" fromto="0 0 0.76 0 0 0.96"
+          size="0.003" rgba="0 0 1 1" contype="0" conaffinity="0"/>
     <!-- 桌腿 -->
     <geom name="table_leg_near_left" type="box" size="0.035 0.035 0.3675"
           pos="-1 0.55 0.3675" rgba="0.22 0.24 0.27 1"/>

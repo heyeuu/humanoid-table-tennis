@@ -6,8 +6,6 @@ from tempfile import NamedTemporaryFile
 
 import mujoco
 
-# 桌面长宽及台高见 HITTER §III，网高与伸出量见 ITTF §2.2.2–2.2.3。
-
 # 桌面
 TABLE_LENGTH = 2.74
 TABLE_WIDTH = 1.525
@@ -24,6 +22,10 @@ TABLE_LEG_SIDE_INSET = 0.2125
 NET_HEIGHT = 0.1525
 NET_SIDE_OVERHANG = 0.1525
 NET_THICKNESS = 0.008
+
+# 桌面坐标系调试轴长度（仅可视，无碰撞）
+TABLE_FRAME_AXIS_LENGTH = 0.2
+TABLE_FRAME_AXIS_RADIUS = 0.003
 
 
 def mjcf_vector(*values: float) -> str:
@@ -74,6 +76,10 @@ def build_scene_xml() -> str:
 
     tabletop_size = mjcf_vector(table_half_length, table_half_width, tabletop_half_thickness)
     tabletop_pos = mjcf_vector(0, 0, TABLETOP_HEIGHT - tabletop_half_thickness)
+    table_center_pos = mjcf_vector(0, 0, TABLETOP_HEIGHT)
+    axis_x = mjcf_vector(0, 0, TABLETOP_HEIGHT, TABLE_FRAME_AXIS_LENGTH, 0, TABLETOP_HEIGHT)
+    axis_y = mjcf_vector(0, 0, TABLETOP_HEIGHT, 0, TABLE_FRAME_AXIS_LENGTH, TABLETOP_HEIGHT)
+    axis_z = mjcf_vector(0, 0, TABLETOP_HEIGHT, 0, 0, TABLETOP_HEIGHT + TABLE_FRAME_AXIS_LENGTH)
     net_half_height = NET_HEIGHT / 2
     net_size = mjcf_vector(NET_THICKNESS / 2, table_half_width + NET_SIDE_OVERHANG, net_half_height)
     net_pos = mjcf_vector(0, 0, TABLETOP_HEIGHT + net_half_height)
@@ -91,6 +97,15 @@ def build_scene_xml() -> str:
     <!-- 桌面 -->
     <geom name="tabletop" type="box" size="{tabletop_size}"
           pos="{tabletop_pos}" rgba="0.10 0.30 0.55 1"/>
+    <!-- 桌面坐标系：原点在球台上表面中心，方向与 world 一致。 -->
+    <site name="table_center" pos="{table_center_pos}" size="0.02" rgba="1 1 0 1"/>
+    <!-- 桌面坐标系调试轴：红=x（对侧），绿=y（机器人左侧），蓝=z（向上）。 -->
+    <geom name="table_frame_x" type="capsule" fromto="{axis_x}"
+          size="{TABLE_FRAME_AXIS_RADIUS}" rgba="1 0 0 1" contype="0" conaffinity="0"/>
+    <geom name="table_frame_y" type="capsule" fromto="{axis_y}"
+          size="{TABLE_FRAME_AXIS_RADIUS}" rgba="0 1 0 1" contype="0" conaffinity="0"/>
+    <geom name="table_frame_z" type="capsule" fromto="{axis_z}"
+          size="{TABLE_FRAME_AXIS_RADIUS}" rgba="0 0 1 1" contype="0" conaffinity="0"/>
     <!-- 桌腿 -->
 {leg_elements}
 

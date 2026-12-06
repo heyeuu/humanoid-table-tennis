@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -40,6 +41,23 @@ class TableConfig(BaseModel):
         世界坐标系原点位于桌面中心正下方的地面，+x 指向对侧；机器人位于 x < 0 一侧。
         """
         return -self.half_length
+
+    def world_to_table(self, point: Sequence[float]) -> tuple[float, float, float]:
+        """将 world 坐标转换为桌面坐标。
+
+        当前球台与 world 方向一致，仅存在 z 方向平移；坐标单位为米。
+        """
+        if len(point) != 3:
+            raise ValueError(f"point 必须是三维坐标，实际长度为 {len(point)}")
+        x, y, z = point
+        return (x, y, z - self.surface_height)
+
+    def table_to_world(self, point: Sequence[float]) -> tuple[float, float, float]:
+        """将桌面坐标转换为 world 坐标。"""
+        if len(point) != 3:
+            raise ValueError(f"point 必须是三维坐标，实际长度为 {len(point)}")
+        x, y, z = point
+        return (x, y, z + self.surface_height)
 
     @model_validator(mode="after")
     def _validate_geometry(self) -> Self:

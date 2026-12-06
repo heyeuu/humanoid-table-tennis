@@ -23,6 +23,7 @@ class MjModel:
     geom_size: NDArray[np.float64]
     geom_pos: NDArray[np.float64]
     geom_type: NDArray[np.int32]
+    site_pos: NDArray[np.float64]
     body_mass: NDArray[np.float64]
     body_parentid: NDArray[np.int32]
     jnt_qposadr: NDArray[np.int32]
