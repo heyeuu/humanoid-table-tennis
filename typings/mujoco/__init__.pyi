@@ -17,6 +17,7 @@ class MjModel:
     nbody: int
     ngeom: int
     nsite: int
+    nlight: int
     njnt: int
     nkey: int
 
@@ -52,6 +53,7 @@ class mjtObj:
     mjOBJ_JOINT: int
     mjOBJ_ACTUATOR: int
     mjOBJ_KEY: int
+    mjOBJ_LIGHT: int
 
 def mj_name2id(m: MjModel, objtype: int, name: str) -> int: ...
 def mj_id2name(m: MjModel, objtype: int, obj_id: int) -> str | None: ...

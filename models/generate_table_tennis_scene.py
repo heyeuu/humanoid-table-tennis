@@ -88,11 +88,19 @@ def build_scene_xml() -> str:
 <mujoco model="table_tennis_scene">
   <visual>
     <global azimuth="35" elevation="-25"/>
+    <headlight ambient="0.2 0.2 0.2" diffuse="0.45 0.45 0.45" specular="0.1 0.1 0.1"/>
   </visual>
 
   <worldbody>
     <!-- 原点在桌面中心正下方的地面，+x 指向对侧，+z 向上。 -->
     <geom name="ground" type="plane" size="4 4 0.1" rgba="0.63 0.65 0.67 1"/>
+
+    <!-- 灯光：主光从上方，补光从机器人一侧，避免桌面和桌腿过暗。 -->
+    <light name="key_light" pos="0 0 3" dir="0 0 -1" directional="true"
+           diffuse="0.7 0.7 0.7" specular="0.2 0.2 0.2" ambient="0.05 0.05 0.05"
+           castshadow="true"/>
+    <light name="fill_light" pos="-2 -2 3" dir="0.4 0.5 -1" directional="true"
+           diffuse="0.3 0.3 0.3" specular="0.05 0.05 0.05" castshadow="false"/>
 
     <!-- 桌面 -->
     <geom name="tabletop" type="box" size="{tabletop_size}"

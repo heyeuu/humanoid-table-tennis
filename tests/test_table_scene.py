@@ -42,6 +42,14 @@ def test_table_scene_compiles(table_model: mujoco.MjModel) -> None:
     assert table_model.nq == 0
     assert table_model.ngeom == len(EXPECTED_GEOMS)
     assert table_model.nsite == 1
+    assert table_model.nlight == 2
+
+
+def test_lights_exist(table_model: mujoco.MjModel) -> None:
+    for name in ("key_light", "fill_light"):
+        assert mujoco.mj_name2id(table_model, mujoco.mjtObj.mjOBJ_LIGHT, name) >= 0, (
+            f"场景中缺少 light: {name!r}"
+        )
 
 
 def test_all_expected_geoms_exist(table_model: mujoco.MjModel) -> None:
