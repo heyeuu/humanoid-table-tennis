@@ -6,10 +6,10 @@
   </visual>
 
   <worldbody>
-    <!-- 原点在桌面中心正下方的地面，+x 指向对侧，+z 向上。 -->
+    <!-- 原点在桌面中心正下方的地面，+x 指向对侧，+z 向上 -->
     <geom name="ground" type="plane" size="4 4 0.1" rgba="0.63 0.65 0.67 1"/>
 
-    <!-- 灯光：主光从上方，补光从机器人一侧，避免桌面和桌腿过暗。 -->
+    <!-- 灯光：主光从上方，补光从机器人一侧 -->
     <light name="key_light" pos="0 0 3" dir="0 0 -1" directional="true"
            diffuse="0.7 0.7 0.7" specular="0.2 0.2 0.2" ambient="0.05 0.05 0.05"
            castshadow="true"/>
@@ -19,7 +19,7 @@
     <!-- 桌面 -->
     <geom name="tabletop" type="box" size="1.37 0.7625 0.0125"
           pos="0 0 0.7475" rgba="0.10 0.30 0.55 1"/>
-    <!-- 桌面坐标系：原点在球台上表面中心，方向与 world 一致。 -->
+    <!-- 桌面坐标系：原点在球台上表面中心，方向与 world 坐标系一致 -->
     <site name="table_center" pos="0 0 0.76" size="0.02" rgba="1 1 0 1"/>
     <!-- 桌面坐标系调试轴：红=x（对侧），绿=y（机器人左侧），蓝=z（向上）。 -->
     <geom name="table_frame_x" type="capsule" fromto="0 0 0.76 0.2 0 0.76"
