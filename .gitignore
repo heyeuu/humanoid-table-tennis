@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Experiment outputs
+outputs/
+multirun/
+runs/
+
+# Local model dumps
+MJMODEL.TXT
+
+# Papers are kept locally, not redistributed
+doc/*.pdf
+
+# IDE settings
+.idea/
+.vscode/
+
+# Logs
+*.log

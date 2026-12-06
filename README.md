@@ -14,3 +14,43 @@
 ## 开发说明
 
 项目处于初期研究与开发阶段。AI 协作规范见 [AGENTS.md](AGENTS.md)。
+
+### 开发环境
+
+- Python 3.12
+- [uv](https://docs.astral.sh/uv/)
+
+```powershell
+uv sync --locked
+uv run pre-commit install
+```
+
+### 质量检查
+
+```powershell
+uv run pre-commit run --all-files
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy
+uv run pytest --cov --cov-report=term-missing
+```
+
+### 分支与 PR
+
+- 从 `main` 开分支开发，不直接提交 `main`。
+- 提交前通过上述质量检查。
+- 通过 Pull Request 合并，使用 Squash merge。
+
+### 静态球场
+
+在仓库根目录打开场景：
+
+```powershell
+uv run --locked python -m mujoco.viewer --mjcf=models/table_tennis_scene.xml
+```
+
+调整尺寸时，修改 [生成脚本](models/generate_table_tennis_scene.py) 顶部以米为单位的参数，再重新生成 MJCF：
+
+```powershell
+uv run --locked python models/generate_table_tennis_scene.py
+```
