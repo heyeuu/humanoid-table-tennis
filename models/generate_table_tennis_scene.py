@@ -1,6 +1,7 @@
 """生成静态球场 MJCF，尺寸单位为米。"""
 
 import math
+from numbers import Real
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -35,20 +36,37 @@ def mjcf_vector(*values: float) -> str:
 
 def build_scene_xml() -> str:
     """根据球场尺寸生成 MJCF 文本。"""
-    positive_sizes = (
-        TABLE_LENGTH,
-        TABLE_WIDTH,
-        TABLETOP_THICKNESS,
-        TABLE_LEG_WIDTH,
-        NET_HEIGHT,
-        NET_THICKNESS,
-    )
-    if any(not math.isfinite(size) or size <= 0 for size in positive_sizes):
-        raise ValueError("桌板尺寸、桌腿宽度和球网高度、厚度须为有限正数。")
-    if not math.isfinite(TABLETOP_HEIGHT) or TABLETOP_HEIGHT <= TABLETOP_THICKNESS:
-        raise ValueError("台面离地高度须为有限数且大于桌板厚度。")
-    if not math.isfinite(NET_SIDE_OVERHANG) or NET_SIDE_OVERHANG < 0:
-        raise ValueError("球网两侧的伸出量须为有限非负数。")
+    positive_sizes = {
+        "TABLE_LENGTH": TABLE_LENGTH,
+        "TABLE_WIDTH": TABLE_WIDTH,
+        "TABLETOP_THICKNESS": TABLETOP_THICKNESS,
+        "TABLE_LEG_WIDTH": TABLE_LEG_WIDTH,
+        "NET_HEIGHT": NET_HEIGHT,
+        "NET_THICKNESS": NET_THICKNESS,
+    }
+    for name, value in positive_sizes.items():
+        if not isinstance(value, Real) or not math.isfinite(value) or value <= 0:
+            raise ValueError(f"{name} 必须是有限正数，实际为 {value!r}")
+
+    non_negative = {
+        "NET_SIDE_OVERHANG": NET_SIDE_OVERHANG,
+        "TABLE_LEG_END_INSET": TABLE_LEG_END_INSET,
+        "TABLE_LEG_SIDE_INSET": TABLE_LEG_SIDE_INSET,
+    }
+    for name, value in non_negative.items():
+        if not isinstance(value, Real) or not math.isfinite(value) or value < 0:
+            raise ValueError(f"{name} 必须是有限非负数，实际为 {value!r}")
+
+    if (
+        not isinstance(TABLETOP_HEIGHT, Real)
+        or not math.isfinite(TABLETOP_HEIGHT)
+        or TABLETOP_HEIGHT <= TABLETOP_THICKNESS
+    ):
+        raise ValueError(
+            f"TABLETOP_HEIGHT 必须为有限数且大于 TABLETOP_THICKNESS，"
+            f"实际 TABLETOP_HEIGHT={TABLETOP_HEIGHT!r}, "
+            f"TABLETOP_THICKNESS={TABLETOP_THICKNESS!r}"
+        )
 
     table_half_length = TABLE_LENGTH / 2
     table_half_width = TABLE_WIDTH / 2
@@ -61,7 +79,14 @@ def build_scene_xml() -> str:
         leg_half_width <= leg_x <= table_half_length - leg_half_width
         and leg_half_width <= leg_y <= table_half_width - leg_half_width
     ):
-        raise ValueError("请调整桌腿宽度或内缩量：桌腿须位于桌板下且不相互重叠。")
+        raise ValueError(
+            f"桌腿位置不合法：leg_half_width={leg_half_width!r}, "
+            f"leg_x={leg_x!r}, leg_y={leg_y!r}, "
+            f"table_half_length={table_half_length!r}, "
+            f"table_half_width={table_half_width!r}, "
+            f"TABLE_LEG_END_INSET={TABLE_LEG_END_INSET!r}, "
+            f"TABLE_LEG_SIDE_INSET={TABLE_LEG_SIDE_INSET!r}"
+        )
 
     leg_size = mjcf_vector(leg_half_width, leg_half_width, leg_half_height)
     leg_geoms = []

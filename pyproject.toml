@@ -27,6 +27,7 @@ packages = ["src/humanoid_table_tennis"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = "-ra --strict-markers --strict-config"
 
 [tool.coverage.run]

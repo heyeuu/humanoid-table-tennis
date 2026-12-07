@@ -48,11 +48,55 @@ def test_table_frame_origin_is_table_surface_center() -> None:
 def test_rejects_non_3d_point() -> None:
     config = TableConfig()
 
-    with pytest.raises(ValueError, match="三维坐标"):
+    with pytest.raises(ValueError, match="三维有限数值"):
         config.world_to_table((0.0, 0.0))
 
-    with pytest.raises(ValueError, match="三维坐标"):
+    with pytest.raises(ValueError, match="三维有限数值"):
         config.table_to_world((0.0, 0.0))
+
+
+@pytest.mark.parametrize(
+    "point",
+    [
+        (0.0, 0.0, float("inf")),
+        (float("nan"), 0.0, 0.0),
+        (0.0, float("-inf"), 0.0),
+    ],
+)
+def test_rejects_non_finite_point(point: tuple[float, float, float]) -> None:
+    config = TableConfig()
+
+    for method in (config.world_to_table, config.table_to_world):
+        with pytest.raises(ValueError, match="三维有限数值") as exc_info:
+            method(point)
+
+        assert repr(point) in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "length",
+        "width",
+        "surface_height",
+        "top_thickness",
+        "net_height",
+        "net_side_overhang",
+    ],
+)
+@pytest.mark.parametrize("value", [float("inf"), float("-inf"), float("nan")])
+def test_rejects_non_finite_field(field: str, value: float) -> None:
+    with pytest.raises(ValidationError) as exc_info:
+        TableConfig.model_validate({field: value})
+
+    error = exc_info.value.errors()[0]
+    assert error["loc"] == (field,)
+    assert error["type"] == "finite_number"
+
+
+def test_rejects_infinite_surface_height() -> None:
+    with pytest.raises(ValidationError):
+        TableConfig(surface_height=float("inf"))
 
 
 def test_rejects_non_positive_dimension() -> None:

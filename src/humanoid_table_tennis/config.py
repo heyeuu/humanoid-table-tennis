@@ -1,12 +1,14 @@
 """仿真场景的几何参数配置。
 
-桌面尺寸与球网高度来自 HITTER 论文第 III 节及 ITTF 规则第 2.2.2–2.2.3 节，
-长度单位为米，角度单位为弧度。
+桌面尺寸与球网高度来自国际乒联，
+长度单位：m，角度单位：rad。
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
+from numbers import Real
 from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -15,7 +17,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 class TableConfig(BaseModel):
     """ITTF 标准球台的几何参数。"""
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+        allow_inf_nan=False,
+    )
 
     length: float = Field(default=2.74, gt=0, description="桌面长边长度，单位 m")
     width: float = Field(default=1.525, gt=0, description="桌面短边宽度，单位 m")
@@ -47,20 +53,28 @@ class TableConfig(BaseModel):
 
         当前球台与 world 方向一致，仅存在 z 方向平移；坐标单位为米。
         """
-        if len(point) != 3:
-            raise ValueError(f"point 必须是三维坐标，实际长度为 {len(point)}")
+        if len(point) != 3 or not all(
+            isinstance(value, Real) and math.isfinite(value) for value in point
+        ):
+            raise ValueError(f"point 必须是三维有限数值，实际为 {point!r}")
         x, y, z = point
         return (x, y, z - self.surface_height)
 
     def table_to_world(self, point: Sequence[float]) -> tuple[float, float, float]:
         """将桌面坐标转换为 world 坐标。"""
-        if len(point) != 3:
-            raise ValueError(f"point 必须是三维坐标，实际长度为 {len(point)}")
+        if len(point) != 3 or not all(
+            isinstance(value, Real) and math.isfinite(value) for value in point
+        ):
+            raise ValueError(f"point 必须是三维有限数值，实际为 {point!r}")
         x, y, z = point
         return (x, y, z + self.surface_height)
 
     @model_validator(mode="after")
     def _validate_geometry(self) -> Self:
         if self.top_thickness >= self.surface_height:
-            raise ValueError("桌板厚度必须小于桌面离地高度")
+            raise ValueError(
+                f"top_thickness 必须小于 surface_height，实际 "
+                f"top_thickness={self.top_thickness!r}, "
+                f"surface_height={self.surface_height!r}"
+            )
         return self
