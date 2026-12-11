@@ -78,3 +78,81 @@ class TableConfig(BaseModel):
                 f"surface_height={self.surface_height!r}"
             )
         return self
+
+
+class RacketConfig(BaseModel):
+    """右手球拍的几何与质量参数。
+
+    几何尺寸与当前 STL 外形一致：底板约 249 mm 长、150 mm 宽、7 mm 厚；
+    两侧各一片 1 mm 胶皮；两侧各一个 8 mm 手柄半壳，装配后手柄厚约 23 mm。
+    总质量 0.1873 kg。
+    """
+
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+        allow_inf_nan=False,
+    )
+
+    blade_width: float = Field(default=0.150, gt=0, description="拍面宽度，单位 m")
+    blade_length: float = Field(default=0.174, gt=0, description="拍面长度，单位 m")
+    blade_thickness: float = Field(default=0.009, gt=0, description="拍面厚度，单位 m")
+    blade_mass: float = Field(
+        default=0.1554, gt=0, description="拍面（底板+两片胶皮）质量，单位 kg"
+    )
+    handle_length: float = Field(default=0.100, gt=0, description="手柄长度，单位 m")
+    handle_width: float = Field(default=0.030, gt=0, description="手柄宽度，单位 m")
+    handle_thickness: float = Field(default=0.023, gt=0, description="手柄厚度，单位 m")
+    handle_mass: float = Field(default=0.0319, gt=0, description="两个手柄半壳的总质量，单位 kg")
+    center_distance: float = Field(
+        default=0.1585, gt=0, description="拍面中心到球拍 body 原点的距离，单位 m"
+    )
+
+    @property
+    def blade_half_width(self) -> float:
+        """拍面半宽。"""
+        return self.blade_width / 2.0
+
+    @property
+    def blade_half_length(self) -> float:
+        """拍面半长。"""
+        return self.blade_length / 2.0
+
+    @property
+    def blade_half_thickness(self) -> float:
+        """拍面半厚度。"""
+        return self.blade_thickness / 2.0
+
+    @property
+    def total_mass(self) -> float:
+        """球拍总质量。"""
+        return self.blade_mass + self.handle_mass
+
+    @model_validator(mode="after")
+    def _validate_geometry(self) -> Self:
+        if self.blade_thickness >= min(self.blade_width, self.blade_length):
+            raise ValueError(
+                f"blade_thickness 必须小于拍面宽度和长度，实际 "
+                f"blade_thickness={self.blade_thickness!r}, "
+                f"blade_width={self.blade_width!r}, "
+                f"blade_length={self.blade_length!r}"
+            )
+        return self
+
+
+class BallConfig(BaseModel):
+    """ITTF 标准球参数。"""
+
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+        allow_inf_nan=False,
+    )
+
+    radius: float = Field(default=0.020, gt=0, description="球半径，单位 m")
+    mass: float = Field(default=0.0027, gt=0, description="球质量，单位 kg")
+
+    @property
+    def diameter(self) -> float:
+        """球直径。"""
+        return 2.0 * self.radius

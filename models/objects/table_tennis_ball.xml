@@ -1,0 +1,10 @@
+<!-- 由 generate_objects.py 生成；球只定义物理属性，不定义初始状态。 -->
+<mujoco model="table_tennis_ball">
+  <worldbody>
+    <body name="ball">
+      <freejoint name="ball_freejoint"/>
+      <geom name="ball_geom" type="sphere" size="0.02" mass="0.0027"
+            rgba="1 0.45 0.05 1"/>
+    </body>
+  </worldbody>
+</mujoco>

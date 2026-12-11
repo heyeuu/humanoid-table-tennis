@@ -1,0 +1,38 @@
+<!-- 主场景：由独立的对象模型组合而成。
+     对象：球台、Unitree G1 + 右手球拍、ITTF 标准球。
+     本文件只定义环境（地面/灯光/视觉）和加载哪些对象。 -->
+<mujoco model="table_tennis">
+  <compiler angle="radian" autolimits="true"/>
+
+  <visual>
+    <global azimuth="35" elevation="-25"/>
+    <headlight ambient="0.2 0.2 0.2" diffuse="0.45 0.45 0.45" specular="0.1 0.1 0.1"/>
+  </visual>
+
+  <include file="../objects/table_tennis_table.xml"/>
+  <include file="../objects/unitree_g1/g1_with_racket.xml"/>
+  <include file="../objects/table_tennis_ball.xml"/>
+
+  <worldbody>
+    <geom name="ground" type="plane" size="4 4 0.1" rgba="0.63 0.65 0.67 1"/>
+
+    <!-- 灯光：主光从上方，补光从机器人一侧 -->
+    <light name="key_light" pos="0 0 3" dir="0 0 -1" directional="true"
+           diffuse="0.7 0.7 0.7" specular="0.2 0.2 0.2" ambient="0.05 0.05 0.05"
+           castshadow="true"/>
+    <light name="fill_light" pos="-2 -2 3" dir="0.4 0.5 -1" directional="true"
+           diffuse="0.3 0.3 0.3" specular="0.05 0.05 0.05" castshadow="false"/>
+  </worldbody>
+
+  <!-- 仅预览：机器人 stand 姿态 + 球在击球面的显示位置。
+      不是训练环境的 episode 初始状态；后续由 BallServer 设置球状态。 -->
+  <keyframe>
+    <key name="preview"
+         qpos="-1.77 0 0.79 1 0 0 0
+               0 0 0 0 0 0 0 0 0 0 0 0
+               0 0 0
+               0.2 0.2 0 1.28 0 0 0
+               0.2 -0.2 0 1.28 0 0 0
+               -1.37 -0.05 0.95 1 0 0 0"/>
+  </keyframe>
+</mujoco>

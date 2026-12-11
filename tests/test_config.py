@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from humanoid_table_tennis.config import TableConfig
+from humanoid_table_tennis.config import BallConfig, RacketConfig, TableConfig
 
 
 def test_default_geometry_matches_ittf_table() -> None:
@@ -112,3 +112,84 @@ def test_rejects_tabletop_thicker_than_height() -> None:
 def test_rejects_unknown_field() -> None:
     with pytest.raises(ValidationError):
         TableConfig.model_validate({"unknown": 1})
+
+
+def test_racket_defaults() -> None:
+    config = RacketConfig()
+
+    assert config.blade_width == pytest.approx(0.150)
+    assert config.blade_length == pytest.approx(0.174)
+    assert config.blade_half_width == pytest.approx(0.075)
+    assert config.blade_half_length == pytest.approx(0.087)
+    assert config.blade_thickness == pytest.approx(0.009)
+    assert config.blade_mass == pytest.approx(0.1554)
+    assert config.blade_half_thickness == pytest.approx(0.0045)
+    assert config.center_distance == pytest.approx(0.1585)
+    assert config.total_mass == pytest.approx(0.1873)
+    assert config.handle_length == pytest.approx(0.100)
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "blade_width",
+        "blade_length",
+        "blade_thickness",
+        "blade_mass",
+        "handle_length",
+        "handle_width",
+        "handle_thickness",
+        "handle_mass",
+        "center_distance",
+    ],
+)
+def test_rejects_non_finite_racket_field(field: str) -> None:
+    with pytest.raises(ValidationError) as exc_info:
+        RacketConfig.model_validate({field: float("inf")})
+
+    error = exc_info.value.errors()[0]
+    assert error["loc"] == (field,)
+    assert error["type"] == "finite_number"
+
+
+def test_rejects_non_positive_racket_dimension() -> None:
+    with pytest.raises(ValidationError):
+        RacketConfig(blade_width=0.0)
+
+
+def test_rejects_blade_thicker_than_face() -> None:
+    with pytest.raises(ValidationError):
+        RacketConfig(blade_thickness=0.2)
+
+
+def test_rejects_unknown_racket_field() -> None:
+    with pytest.raises(ValidationError):
+        RacketConfig.model_validate({"unknown": 1})
+
+
+def test_ball_defaults_match_ittf() -> None:
+    config = BallConfig()
+
+    assert config.radius == pytest.approx(0.020)
+    assert config.diameter == pytest.approx(0.040)
+    assert config.mass == pytest.approx(0.0027)
+
+
+@pytest.mark.parametrize("field", ["radius", "mass"])
+def test_rejects_non_finite_ball_field(field: str) -> None:
+    with pytest.raises(ValidationError) as exc_info:
+        BallConfig.model_validate({field: float("nan")})
+
+    error = exc_info.value.errors()[0]
+    assert error["loc"] == (field,)
+    assert error["type"] == "finite_number"
+
+
+def test_rejects_non_positive_ball_dimension() -> None:
+    with pytest.raises(ValidationError):
+        BallConfig(radius=0.0)
+
+
+def test_rejects_unknown_ball_field() -> None:
+    with pytest.raises(ValidationError):
+        BallConfig.model_validate({"unknown": 1})

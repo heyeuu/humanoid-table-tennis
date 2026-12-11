@@ -24,6 +24,7 @@ class MjModel:
     geom_size: NDArray[np.float64]
     geom_pos: NDArray[np.float64]
     geom_type: NDArray[np.int32]
+    body_pos: NDArray[np.float64]
     site_pos: NDArray[np.float64]
     body_mass: NDArray[np.float64]
     body_parentid: NDArray[np.int32]
@@ -40,10 +41,16 @@ class MjModel:
     def from_xml_string(cls, xml: str) -> Self: ...
 
 class MjData:
+    def __init__(self, model: MjModel) -> None: ...
+
     qpos: NDArray[np.float64]
     qvel: NDArray[np.float64]
     ctrl: NDArray[np.float64]
     time: float
+    xpos: NDArray[np.float64]
+    site_xpos: NDArray[np.float64]
+    site_xmat: NDArray[np.float64]
+    geom_xpos: NDArray[np.float64]
 
 class mjtObj:
     mjOBJ_UNKNOWN: int

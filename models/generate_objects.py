@@ -1,4 +1,4 @@
-"""生成静态球场 MJCF，尺寸单位为米。"""
+"""生成参数化的球台与球 MJCF，尺寸单位为米。"""
 
 import math
 from numbers import Real
@@ -6,6 +6,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import mujoco
+
+from humanoid_table_tennis.config import BallConfig
 
 # 桌面
 TABLE_LENGTH = 2.74
@@ -28,14 +30,19 @@ NET_THICKNESS = 0.008
 TABLE_FRAME_AXIS_LENGTH = 0.2
 TABLE_FRAME_AXIS_RADIUS = 0.003
 
+# 桌面中心 site 的显示尺寸
+TABLE_CENTER_SITE_SIZE = 0.02
+
+MJCF_FLOAT_FORMAT = ".12g"
+
 
 def mjcf_vector(*values: float) -> str:
     """将一组数值格式化为 MJCF 属性值。"""
-    return " ".join(f"{value:.12g}" for value in values)
+    return " ".join(f"{value:{MJCF_FLOAT_FORMAT}}" for value in values)
 
 
-def build_scene_xml() -> str:
-    """根据球场尺寸生成 MJCF 文本。"""
+def build_table_xml() -> str:
+    """根据球台尺寸生成 MJCF 文本。"""
     positive_sizes = {
         "TABLE_LENGTH": TABLE_LENGTH,
         "TABLE_WIDTH": TABLE_WIDTH,
@@ -106,32 +113,18 @@ def build_scene_xml() -> str:
     axis_y = mjcf_vector(0, 0, TABLETOP_HEIGHT, 0, TABLE_FRAME_AXIS_LENGTH, TABLETOP_HEIGHT)
     axis_z = mjcf_vector(0, 0, TABLETOP_HEIGHT, 0, 0, TABLETOP_HEIGHT + TABLE_FRAME_AXIS_LENGTH)
     net_half_height = NET_HEIGHT / 2
-    net_size = mjcf_vector(NET_THICKNESS / 2, table_half_width + NET_SIDE_OVERHANG, net_half_height)
+    net_half_width = table_half_width + NET_SIDE_OVERHANG
+    net_size = mjcf_vector(NET_THICKNESS / 2, net_half_width, net_half_height)
     net_pos = mjcf_vector(0, 0, TABLETOP_HEIGHT + net_half_height)
 
-    return f"""<!-- 由 generate_table_tennis_scene.py 生成；请在脚本中修改尺寸。 -->
-<mujoco model="table_tennis_scene">
-  <visual>
-    <global azimuth="35" elevation="-25"/>
-    <headlight ambient="0.2 0.2 0.2" diffuse="0.45 0.45 0.45" specular="0.1 0.1 0.1"/>
-  </visual>
-
+    return f"""<!-- 由 {Path(__file__).name} 生成；请在脚本中修改尺寸。 -->
+<mujoco model="table_tennis_table">
   <worldbody>
     <!-- 原点在桌面中心正下方的地面，+x 指向对侧，+z 向上 -->
-    <geom name="ground" type="plane" size="4 4 0.1" rgba="0.63 0.65 0.67 1"/>
-
-    <!-- 灯光：主光从上方，补光从机器人一侧 -->
-    <light name="key_light" pos="0 0 3" dir="0 0 -1" directional="true"
-           diffuse="0.7 0.7 0.7" specular="0.2 0.2 0.2" ambient="0.05 0.05 0.05"
-           castshadow="true"/>
-    <light name="fill_light" pos="-2 -2 3" dir="0.4 0.5 -1" directional="true"
-           diffuse="0.3 0.3 0.3" specular="0.05 0.05 0.05" castshadow="false"/>
-
-    <!-- 桌面 -->
     <geom name="tabletop" type="box" size="{tabletop_size}"
           pos="{tabletop_pos}" rgba="0.10 0.30 0.55 1"/>
     <!-- 桌面坐标系：原点在球台上表面中心，方向与 world 坐标系一致 -->
-    <site name="table_center" pos="{table_center_pos}" size="0.02" rgba="1 1 0 1"/>
+    <site name="table_center" pos="{table_center_pos}" size="{TABLE_CENTER_SITE_SIZE}" rgba="1 1 0 1"/>
     <!-- 桌面坐标系调试轴：红=x（对侧），绿=y（机器人左侧），蓝=z（向上）。 -->
     <geom name="table_frame_x" type="capsule" fromto="{axis_x}"
           size="{TABLE_FRAME_AXIS_RADIUS}" rgba="1 0 0 1" contype="0" conaffinity="0"/>
@@ -150,24 +143,49 @@ def build_scene_xml() -> str:
 """
 
 
-def main() -> None:
-    """校验生成的 MJCF 并写入场景文件。"""
-    scene_path = Path(__file__).with_name("table_tennis_scene.xml")
-    scene_xml = build_scene_xml()
-    mujoco.MjModel.from_xml_string(scene_xml)
+def build_ball_xml(config: BallConfig | None = None) -> str:
+    """生成 ITTF 标准球的 MJCF 文本。"""
+    ball = BallConfig() if config is None else config
+    radius = mjcf_vector(ball.radius)
+    mass = mjcf_vector(ball.mass)
+    return f"""<!-- 由 {Path(__file__).name} 生成；球只定义物理属性，不定义初始状态。 -->
+<mujoco model="table_tennis_ball">
+  <worldbody>
+    <body name="ball">
+      <freejoint name="ball_freejoint"/>
+      <geom name="ball_geom" type="sphere" size="{radius}" mass="{mass}"
+            rgba="1 0.45 0.05 1"/>
+    </body>
+  </worldbody>
+</mujoco>
+"""
 
+
+def write_xml(path: Path, xml: str) -> None:
+    """校验 MJCF 后原子写入目标文件。"""
+    mujoco.MjModel.from_xml_string(xml)
     temporary_path = None
     try:
         with NamedTemporaryFile(
-            mode="w", encoding="utf-8", newline="\n", dir=scene_path.parent, delete=False
+            mode="w", encoding="utf-8", newline="\n", dir=path.parent, delete=False
         ) as temporary_file:
             temporary_path = Path(temporary_file.name)
-            temporary_file.write(scene_xml)
-        temporary_path.replace(scene_path)
+            temporary_file.write(xml)
+        temporary_path.replace(path)
     finally:
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)
-    print(f"Generated {scene_path.name}")
+
+
+def main() -> None:
+    """生成球台和球的对象 MJCF。"""
+    objects_dir = Path(__file__).with_name("objects")
+    table_path = objects_dir / "table_tennis_table.xml"
+    ball_path = objects_dir / "table_tennis_ball.xml"
+
+    write_xml(table_path, build_table_xml())
+    write_xml(ball_path, build_ball_xml())
+    print(f"Generated {table_path.name} and {ball_path.name}")
 
 
 if __name__ == "__main__":
