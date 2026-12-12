@@ -1,12 +1,12 @@
-<!-- 由 generate_objects.py 生成；请在脚本中修改尺寸。 -->
+<!-- 由 generate_objects.py 自动生成，参数来源为 TableConfig。 -->
 <mujoco model="table_tennis_table">
   <worldbody>
-    <!-- 原点在桌面中心正下方的地面，+x 指向对侧，+z 向上 -->
+    <!-- 世界坐标原点位于桌面中心正下方地面，+x 指向对侧，+z 向上 -->
     <geom name="tabletop" type="box" size="1.37 0.7625 0.0125"
-          pos="0 0 0.7475" rgba="0.10 0.30 0.55 1"/>
-    <!-- 桌面坐标系：原点在球台上表面中心，方向与 world 坐标系一致 -->
+          pos="0 0 0.7475" friction="0.25 0.005 0.0001" rgba="0.10 0.30 0.55 1"/>
+    <!-- 桌面坐标系：原点位于上表面中心，方向与 world 坐标系一致 -->
     <site name="table_center" pos="0 0 0.76" size="0.02" rgba="1 1 0 1"/>
-    <!-- 桌面坐标系调试轴：红=x（对侧），绿=y（机器人左侧），蓝=z（向上）。 -->
+    <!-- 桌面坐标系调试轴：红=+x，绿=+y，蓝=+z -->
     <geom name="table_frame_x" type="capsule" fromto="0 0 0.76 0.2 0 0.76"
           size="0.003" rgba="1 0 0 1" contype="0" conaffinity="0"/>
     <geom name="table_frame_y" type="capsule" fromto="0 0 0.76 0 0.2 0.76"

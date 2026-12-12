@@ -11,6 +11,7 @@ from types import TracebackType
 import pytest
 
 from humanoid_table_tennis import assets
+from humanoid_table_tennis.paths import G1_ASSETS_DIR, G1_DIR, G1_MODEL_PATH
 
 RACKET_MESHES = (
     "racket/racket_base.stl",
@@ -29,7 +30,7 @@ def write_manifest(path: Path, entries: dict[str, bytes]) -> None:
 
 def test_manifest_matches_g1_mesh_files() -> None:
     manifest = assets.read_manifest()
-    tree = ET.parse(assets.G1_DIR / "g1_with_racket.xml")
+    tree = ET.parse(G1_MODEL_PATH)
     mesh_files = [element.attrib["file"] for element in tree.getroot().iter("mesh")]
     upstream_files = [path for path in mesh_files if path.startswith("assets/")]
 
@@ -40,7 +41,7 @@ def test_manifest_matches_g1_mesh_files() -> None:
 
 def test_racket_mesh_files_are_present() -> None:
     for name in RACKET_MESHES:
-        assert (assets.G1_DIR / name).is_file()
+        assert (G1_DIR / name).is_file()
 
 
 @pytest.mark.parametrize(
@@ -168,7 +169,7 @@ def test_main_check_failure(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_main_prepares_assets(monkeypatch: pytest.MonkeyPatch) -> None:
     def fake_ensure(*, force: bool) -> Path:
         assert force is False
-        return assets.ASSETS_DIR
+        return G1_ASSETS_DIR
 
     monkeypatch.setattr(assets, "ensure_g1_assets", fake_ensure)
 
@@ -222,7 +223,7 @@ def test_download_asset_verifies_and_writes(
     assets.download_asset("pelvis.STL", digest, destination)
 
     assert destination.read_bytes() == payload
-    assert not (tmp_path / "assets" / "pelvis.STL.tmp").exists()
+    assert list((tmp_path / "assets").glob("*.tmp")) == []
 
 
 def test_download_asset_rejects_wrong_hash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

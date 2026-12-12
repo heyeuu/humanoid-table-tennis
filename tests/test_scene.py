@@ -1,16 +1,24 @@
-"""组合场景的编译、对象挂载与预览状态测试。"""
+"""组合场景结构、关键帧、默认参数与站立稳定性测试。"""
 
 import math
-from pathlib import Path
 
 import mujoco
 import pytest
 
 import humanoid_table_tennis
-from humanoid_table_tennis.config import BallConfig, RacketConfig
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-SCENE_PATH = PROJECT_ROOT / "models" / "scenes" / "table_tennis.xml"
+from humanoid_table_tennis.config import BallConfig, RacketConfig, SimulationConfig, pair_friction
+from humanoid_table_tennis.paths import G1_MODEL_PATH
+from humanoid_table_tennis.simulation.scene import (
+    BALL_GEOM,
+    BALL_JOINT,
+    BALL_RACKET_PAIR,
+    BALL_TABLE_PAIR,
+    RACKET_BLADE_GEOM,
+    RACKET_CENTER_SITE,
+    RACKET_HANDLE_GEOM,
+    STAND_KEY,
+    require_id,
+)
 
 G1_JOINTS = {
     "left_hip_pitch_joint",
@@ -45,60 +53,84 @@ G1_JOINTS = {
 }
 
 
-@pytest.fixture(scope="module")
-def scene_model(g1_assets: None) -> mujoco.MjModel:
-    """编译组合场景，供本模块的测试复用。"""
-    return mujoco.MjModel.from_xml_path(str(SCENE_PATH))
+def _ball_qpos_slice(model: mujoco.MjModel) -> slice:
+    joint = require_id(model, mujoco.mjtObj.mjOBJ_JOINT, BALL_JOINT)
+    start = int(model.jnt_qposadr[joint])
+    return slice(start, start + 7)
 
 
-def object_id(model: mujoco.MjModel, object_type: int, name: str) -> int:
-    """按名称查找对象，找不到时立即失败。"""
-    object_id = mujoco.mj_name2id(model, object_type, name)
-    assert object_id >= 0, f"场景中缺少对象: {name!r}"
-    return object_id
-
-
-def test_scene_compiles_with_expected_dofs(scene_model: mujoco.MjModel) -> None:
+def test_scene_compiles_with_expected_structure(scene_model: mujoco.MjModel) -> None:
+    assert humanoid_table_tennis.__doc__
     assert scene_model.nq == 43
     assert scene_model.nv == 41
     assert scene_model.njnt == 31
-    assert scene_model.nu == 0
-    assert scene_model.nkey == 1
+    assert scene_model.nu == len(G1_JOINTS)
+    assert scene_model.nkey == 2
+    assert require_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, "ground") >= 0
+    for name in ("key_light", "fill_light"):
+        assert require_id(scene_model, mujoco.mjtObj.mjOBJ_LIGHT, name) >= 0
 
 
 def test_g1_object_compiles_standalone(g1_assets: None) -> None:
-    model = mujoco.MjModel.from_xml_path(
-        str(SCENE_PATH.parents[1] / "objects" / "unitree_g1" / "g1_with_racket.xml")
-    )
+    model = mujoco.MjModel.from_xml_path(str(G1_MODEL_PATH))
 
     assert model.nq == 36
-    assert model.nu == 0
-    assert object_id(model, mujoco.mjtObj.mjOBJ_SITE, "right_palm") >= 0
-    assert object_id(model, mujoco.mjtObj.mjOBJ_BODY, "racket") >= 0
+    assert model.nu == len(G1_JOINTS)
+    assert require_id(model, mujoco.mjtObj.mjOBJ_SITE, "right_palm") >= 0
+    assert require_id(model, mujoco.mjtObj.mjOBJ_BODY, "racket") >= 0
+    assert require_id(model, mujoco.mjtObj.mjOBJ_GEOM, RACKET_BLADE_GEOM) >= 0
+    assert require_id(model, mujoco.mjtObj.mjOBJ_GEOM, RACKET_HANDLE_GEOM) >= 0
 
 
-def test_scene_environment_is_preserved(scene_model: mujoco.MjModel) -> None:
-    assert object_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, "ground") >= 0
-    for name in ("key_light", "fill_light"):
-        assert object_id(scene_model, mujoco.mjtObj.mjOBJ_LIGHT, name) >= 0
-
-
-def test_g1_joints_and_palm_site_exist(scene_model: mujoco.MjModel) -> None:
+def test_actuators_map_to_g1_joints(scene_model: mujoco.MjModel) -> None:
     for name in G1_JOINTS:
-        assert object_id(scene_model, mujoco.mjtObj.mjOBJ_JOINT, name) >= 0
-    assert object_id(scene_model, mujoco.mjtObj.mjOBJ_SITE, "right_palm") >= 0
+        assert require_id(scene_model, mujoco.mjtObj.mjOBJ_JOINT, name) >= 0
+    assert require_id(scene_model, mujoco.mjtObj.mjOBJ_SITE, "right_palm") >= 0
+
+    for actuator_index in range(scene_model.nu):
+        actuator_name = mujoco.mj_id2name(scene_model, mujoco.mjtObj.mjOBJ_ACTUATOR, actuator_index)
+        joint_id = int(scene_model.actuator_trnid[actuator_index, 0])
+        joint_name = mujoco.mj_id2name(scene_model, mujoco.mjtObj.mjOBJ_JOINT, joint_id)
+
+        assert actuator_name == joint_name
+        assert joint_name in G1_JOINTS
 
 
-def test_racket_is_attached_to_right_wrist(scene_model: mujoco.MjModel) -> None:
+def test_scene_physics_and_contact_defaults(scene_model: mujoco.MjModel) -> None:
+    config = SimulationConfig()
+    assert scene_model.opt.timestep == pytest.approx(config.timestep)
+    assert scene_model.opt.integrator == mujoco.mjtIntegrator.mjINT_IMPLICITFAST
+    assert scene_model.opt.cone == mujoco.mjtCone.mjCONE_ELLIPTIC
+    assert scene_model.opt.density == pytest.approx(config.air_density)
+    assert scene_model.opt.viscosity == pytest.approx(config.air_viscosity)
+
+    table_pair = require_id(scene_model, mujoco.mjtObj.mjOBJ_PAIR, BALL_TABLE_PAIR)
+    racket_pair = require_id(scene_model, mujoco.mjtObj.mjOBJ_PAIR, BALL_RACKET_PAIR)
+    assert scene_model.pair_solref[table_pair].tolist() == pytest.approx(
+        config.ball_table_solver.solref
+    )
+    assert scene_model.pair_solref[racket_pair].tolist() == pytest.approx(
+        config.ball_racket_solver.solref
+    )
+    assert scene_model.pair_friction[table_pair].tolist() == pytest.approx(
+        pair_friction(config.table.surface_friction)
+    )
+    assert scene_model.pair_friction[racket_pair].tolist() == pytest.approx(
+        pair_friction(config.racket.rubber_friction)
+    )
+
+
+def test_racket_attachment_and_symmetry(scene_model: mujoco.MjModel) -> None:
     config = RacketConfig()
-    racket = object_id(scene_model, mujoco.mjtObj.mjOBJ_BODY, "racket")
-    wrist = object_id(scene_model, mujoco.mjtObj.mjOBJ_BODY, "right_wrist_yaw_link")
-    center = object_id(scene_model, mujoco.mjtObj.mjOBJ_SITE, "racket_center")
+    racket = require_id(scene_model, mujoco.mjtObj.mjOBJ_BODY, "racket")
+    wrist = require_id(scene_model, mujoco.mjtObj.mjOBJ_BODY, "right_wrist_yaw_link")
+    center = require_id(scene_model, mujoco.mjtObj.mjOBJ_SITE, RACKET_CENTER_SITE)
 
     assert scene_model.body_parentid[racket] == wrist
     assert scene_model.body_pos[racket].tolist() == pytest.approx([0.085, 0.02, -0.04])
     assert scene_model.body_mass[racket] == pytest.approx(config.total_mass)
     assert scene_model.site_pos[center].tolist()[0] == pytest.approx(config.center_distance)
+
     for name in (
         "racket_base",
         "racket_handle_top",
@@ -106,15 +138,29 @@ def test_racket_is_attached_to_right_wrist(scene_model: mujoco.MjModel) -> None:
         "racket_rubber_red",
         "racket_rubber_black",
     ):
-        assert object_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, name) >= 0
+        geom = require_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, name)
+        assert scene_model.geom_contype[geom] == 0
 
+    for name in (RACKET_BLADE_GEOM, RACKET_HANDLE_GEOM):
+        geom = require_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, name)
+        assert scene_model.geom_contype[geom] == 1
+        assert scene_model.geom_conaffinity[geom] == 1
 
-def test_racket_parts_are_symmetric(scene_model: mujoco.MjModel) -> None:
-    handle_top = object_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, "racket_handle_top")
-    handle_bottom = object_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, "racket_handle_bottom")
-    rubber_red = object_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, "racket_rubber_red")
-    rubber_black = object_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, "racket_rubber_black")
+    blade = require_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, RACKET_BLADE_GEOM)
+    handle = require_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, RACKET_HANDLE_GEOM)
+    assert scene_model.geom_type[blade] == mujoco.mjtGeom.mjGEOM_CYLINDER
+    assert scene_model.geom_size[blade].tolist()[:2] == pytest.approx(config.blade_collision_size)
+    assert scene_model.geom_pos[blade].tolist() == pytest.approx([config.center_distance, 0.0, 0.0])
+    assert scene_model.geom_type[handle] == mujoco.mjtGeom.mjGEOM_BOX
+    assert scene_model.geom_size[handle].tolist() == pytest.approx(config.handle_collision_size)
+    assert scene_model.geom_pos[handle].tolist() == pytest.approx(
+        [config.handle_length / 2.0, 0.0, 0.0]
+    )
 
+    handle_top = require_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, "racket_handle_top")
+    handle_bottom = require_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, "racket_handle_bottom")
+    rubber_red = require_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, "racket_rubber_red")
+    rubber_black = require_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, "racket_rubber_black")
     assert scene_model.geom_pos[handle_top].tolist()[1] == pytest.approx(
         -scene_model.geom_pos[handle_bottom].tolist()[1]
     )
@@ -123,38 +169,58 @@ def test_racket_parts_are_symmetric(scene_model: mujoco.MjModel) -> None:
     )
 
 
-def test_ball_is_a_free_body(scene_model: mujoco.MjModel) -> None:
+def test_ball_in_scene_matches_config(scene_model: mujoco.MjModel) -> None:
     config = BallConfig()
-    ball = object_id(scene_model, mujoco.mjtObj.mjOBJ_BODY, "ball")
-    joint = object_id(scene_model, mujoco.mjtObj.mjOBJ_JOINT, "ball_freejoint")
-    geom = object_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, "ball_geom")
+    ball = require_id(scene_model, mujoco.mjtObj.mjOBJ_BODY, "ball")
+    joint = require_id(scene_model, mujoco.mjtObj.mjOBJ_JOINT, BALL_JOINT)
+    geom = require_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, BALL_GEOM)
 
     assert scene_model.jnt_qposadr[joint] == 36
     assert scene_model.geom_size[geom].tolist()[0] == pytest.approx(config.radius)
     assert scene_model.body_mass[ball] == pytest.approx(config.mass)
+    assert scene_model.body_inertia[ball].tolist() == pytest.approx([config.moment_of_inertia] * 3)
+    assert scene_model.geom_fluid[geom].tolist()[1:6] == pytest.approx(config.fluid_coefficients)
 
 
-def test_preview_keyframe_is_a_complete_finite_state(scene_model: mujoco.MjModel) -> None:
-    key = object_id(scene_model, mujoco.mjtObj.mjOBJ_KEY, "preview")
+def test_keyframes_are_complete_and_finite(scene_model: mujoco.MjModel) -> None:
+    ball_qpos = _ball_qpos_slice(scene_model)
     data = mujoco.MjData(scene_model)
 
-    assert scene_model.key_qpos[key].shape == (scene_model.nq,)
-    mujoco.mj_resetDataKeyframe(scene_model, data, key)
+    preview = require_id(scene_model, mujoco.mjtObj.mjOBJ_KEY, "preview")
+    mujoco.mj_resetDataKeyframe(scene_model, data, preview)
     mujoco.mj_forward(scene_model, data)
-
     assert data.time == pytest.approx(0.0)
     assert all(math.isfinite(value) for value in data.qpos.tolist())
-    assert all(math.isfinite(value) for value in data.site_xpos.ravel().tolist())
     assert data.qpos[0:3].tolist() == pytest.approx([-1.77, 0.0, 0.79])
-    assert data.qpos[3:7].tolist() == pytest.approx([1.0, 0.0, 0.0, 0.0])
-    assert data.qpos[36:39].tolist() == pytest.approx([-1.37, -0.05, 0.95])
-    assert data.qpos[39:43].tolist() == pytest.approx([1.0, 0.0, 0.0, 0.0])
+    assert data.qpos[ball_qpos][:3].tolist() == pytest.approx([-1.37, -0.05, 0.95])
+    racket = require_id(scene_model, mujoco.mjtObj.mjOBJ_BODY, "racket")
+    center = require_id(scene_model, mujoco.mjtObj.mjOBJ_SITE, RACKET_CENTER_SITE)
+    assert math.dist(data.xpos[racket].tolist(), data.site_xpos[center].tolist()) == pytest.approx(
+        RacketConfig().center_distance
+    )
 
-    racket = object_id(scene_model, mujoco.mjtObj.mjOBJ_BODY, "racket")
-    center = object_id(scene_model, mujoco.mjtObj.mjOBJ_SITE, "racket_center")
-    distance = math.dist(data.xpos[racket].tolist(), data.site_xpos[center].tolist())
-    assert distance == pytest.approx(RacketConfig().center_distance)
+    stand = require_id(scene_model, mujoco.mjtObj.mjOBJ_KEY, STAND_KEY)
+    mujoco.mj_resetDataKeyframe(scene_model, data, stand)
+    mujoco.mj_forward(scene_model, data)
+    assert data.qpos[ball_qpos][:3].tolist() == pytest.approx([-2.5, 0.0, 0.02])
+    assert data.qvel.tolist() == pytest.approx([0.0] * scene_model.nv)
 
 
-def test_package_is_importable() -> None:
-    assert humanoid_table_tennis.__doc__
+def test_robot_stands_for_five_seconds(scene_model: mujoco.MjModel) -> None:
+    key = require_id(scene_model, mujoco.mjtObj.mjOBJ_KEY, STAND_KEY)
+    data = mujoco.MjData(scene_model)
+    mujoco.mj_resetDataKeyframe(scene_model, data, key)
+    mujoco.mj_forward(scene_model, data)
+    initial_position = data.qpos[:3].tolist()
+
+    for _ in range(5000):
+        mujoco.mj_step(scene_model, data)
+
+    assert all(math.isfinite(value) for value in data.qpos.tolist())
+    assert math.dist(data.qpos[:3].tolist(), initial_position) < 0.02
+    assert data.qpos[3] > 0.99
+
+
+def test_require_id_raises_on_missing_object(scene_model: mujoco.MjModel) -> None:
+    with pytest.raises(ValueError, match="missing_object"):
+        require_id(scene_model, mujoco.mjtObj.mjOBJ_GEOM, "missing_object")

@@ -26,7 +26,7 @@ jobs:
           key: g1-assets-${{ hashFiles('models/objects/unitree_g1/assets.sha256') }}
 
       - name: Fetch G1 assets
-        run: uv run python scripts/fetch_g1_assets.py
+        run: uv run table-tennis fetch-assets
 
       - name: Ruff lint
         run: uv run ruff check .

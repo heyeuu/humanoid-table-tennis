@@ -1,8 +1,8 @@
-<!-- 主场景：由独立的对象模型组合而成。
-     对象：球台、Unitree G1 + 右手球拍、ITTF 标准球。
-     本文件只定义环境（地面/灯光/视觉）和加载哪些对象。 -->
+<!-- 主场景：组合球台、Unitree G1（右手持拍）与 ITTF 标准球，并定义环境、接触对及关键帧。 -->
 <mujoco model="table_tennis">
   <compiler angle="radian" autolimits="true"/>
+  <option timestep="0.001" integrator="implicitfast" cone="elliptic"
+          density="1.225" viscosity="1.8e-5"/>
 
   <visual>
     <global azimuth="35" elevation="-25"/>
@@ -24,8 +24,20 @@
            diffuse="0.3 0.3 0.3" specular="0.05 0.05 0.05" castshadow="false"/>
   </worldbody>
 
-  <!-- 仅预览：机器人 stand 姿态 + 球在击球面的显示位置。
-      不是训练环境的 episode 初始状态；后续由 BallServer 设置球状态。 -->
+  <contact>
+    <!-- 球-台接触：按 ITTF 30 cm 落球回弹目标校准，默认值与 SimulationConfig 同步。 -->
+    <pair name="ball_table" geom1="ball_geom" geom2="tabletop"
+          solref="-1000000 -65" solimp="0.98 0.99 0.001 0.5 2"
+          friction="0.25 0.25 0.005 0.0001 0.0001"
+          solreffriction="-0.0 -200.0"/>
+    <!-- 球-拍接触：作用于拍面扁圆柱碰撞体，胶皮摩擦与求解器默认值与 SimulationConfig 同步。 -->
+    <pair name="ball_racket_blade" geom1="ball_geom" geom2="racket_blade_collision"
+          solref="-1000000 -200" solimp="0.98 0.99 0.001 0.5 2"
+          friction="0.8 0.8 0.005 0.0001 0.0001"/>
+  </contact>
+
+  <!-- preview：静态构型预览（球位于机器人侧击球面附近）。
+       stand：默认初始站立状态（球静置于机器人后方地面）。 -->
   <keyframe>
     <key name="preview"
          qpos="-1.77 0 0.79 1 0 0 0
@@ -33,6 +45,21 @@
                0 0 0
                0.2 0.2 0 1.28 0 0 0
                0.2 -0.2 0 1.28 0 0 0
-               -1.37 -0.05 0.95 1 0 0 0"/>
+               -1.37 -0.05 0.95 1 0 0 0"
+         ctrl="0 0 0 0 0 0 0 0 0 0 0 0
+               0 0 0
+               0.2 0.2 0 1.28 0 0 0
+               0.2 -0.2 0 1.28 0 0 0"/>
+    <key name="stand"
+         qpos="-1.77 0 0.79 1 0 0 0
+               0 0 0 0 0 0 0 0 0 0 0 0
+               0 0 0
+               0.2 0.2 0 1.28 0 0 0
+               0.2 -0.2 0 1.28 0 0 0
+               -2.5 0 0.02 1 0 0 0"
+         ctrl="0 0 0 0 0 0 0 0 0 0 0 0
+               0 0 0
+               0.2 0.2 0 1.28 0 0 0
+               0.2 -0.2 0 1.28 0 0 0"/>
   </keyframe>
 </mujoco>

@@ -1,93 +1,61 @@
-"""生成参数化的球台与球 MJCF，尺寸单位为米。"""
+"""根据物理配置生成参数化球台与球对象的 MJCF 文件（单位：m）。"""
 
-import math
-from numbers import Real
+from __future__ import annotations
+
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import mujoco
 
-from humanoid_table_tennis.config import BallConfig
+from humanoid_table_tennis.config import (
+    BallConfig,
+    TableConfig,
+    geom_friction,
+    require_non_negative_real,
+    require_positive_real,
+)
+from humanoid_table_tennis.paths import BALL_MODEL_PATH, TABLE_MODEL_PATH
 
-# 桌面
-TABLE_LENGTH = 2.74
-TABLE_WIDTH = 1.525
-TABLETOP_HEIGHT = 0.76
-TABLETOP_THICKNESS = 0.025
-
-# 桌腿
+# 桌腿与结构辅助尺寸（内缩量由桌沿量至桌腿中心）
 TABLE_LEG_WIDTH = 0.07
-# 内缩量从桌边量到腿中心。
 TABLE_LEG_END_INSET = 0.37
 TABLE_LEG_SIDE_INSET = 0.2125
-
-# 球网
-NET_HEIGHT = 0.1525
-NET_SIDE_OVERHANG = 0.1525
 NET_THICKNESS = 0.008
 
-# 桌面坐标系调试轴长度
+# 桌面坐标系调试轴与中心标记显示尺寸
 TABLE_FRAME_AXIS_LENGTH = 0.2
 TABLE_FRAME_AXIS_RADIUS = 0.003
-
-# 桌面中心 site 的显示尺寸
 TABLE_CENTER_SITE_SIZE = 0.02
 
 MJCF_FLOAT_FORMAT = ".12g"
 
 
 def mjcf_vector(*values: float) -> str:
-    """将一组数值格式化为 MJCF 属性值。"""
+    """将数值序列格式化为空格分隔的 MJCF 属性字符串。"""
     return " ".join(f"{value:{MJCF_FLOAT_FORMAT}}" for value in values)
 
 
-def build_table_xml() -> str:
-    """根据球台尺寸生成 MJCF 文本。"""
-    positive_sizes = {
-        "TABLE_LENGTH": TABLE_LENGTH,
-        "TABLE_WIDTH": TABLE_WIDTH,
-        "TABLETOP_THICKNESS": TABLETOP_THICKNESS,
-        "TABLE_LEG_WIDTH": TABLE_LEG_WIDTH,
-        "NET_HEIGHT": NET_HEIGHT,
-        "NET_THICKNESS": NET_THICKNESS,
-    }
-    for name, value in positive_sizes.items():
-        if not isinstance(value, Real) or not math.isfinite(value) or value <= 0:
-            raise ValueError(f"{name} 必须是有限正数，实际为 {value!r}")
+def build_table_xml(config: TableConfig | None = None) -> str:
+    """根据 ``TableConfig`` 与结构尺寸常量生成球台 MJCF 文本。"""
+    table = TableConfig() if config is None else config
+    leg_width = require_positive_real(TABLE_LEG_WIDTH, "TABLE_LEG_WIDTH")
+    net_thickness = require_positive_real(NET_THICKNESS, "NET_THICKNESS")
+    leg_end_inset = require_non_negative_real(TABLE_LEG_END_INSET, "TABLE_LEG_END_INSET")
+    leg_side_inset = require_non_negative_real(TABLE_LEG_SIDE_INSET, "TABLE_LEG_SIDE_INSET")
 
-    non_negative = {
-        "NET_SIDE_OVERHANG": NET_SIDE_OVERHANG,
-        "TABLE_LEG_END_INSET": TABLE_LEG_END_INSET,
-        "TABLE_LEG_SIDE_INSET": TABLE_LEG_SIDE_INSET,
-    }
-    for name, value in non_negative.items():
-        if not isinstance(value, Real) or not math.isfinite(value) or value < 0:
-            raise ValueError(f"{name} 必须是有限非负数，实际为 {value!r}")
-
-    if (
-        not isinstance(TABLETOP_HEIGHT, Real)
-        or not math.isfinite(TABLETOP_HEIGHT)
-        or TABLETOP_HEIGHT <= TABLETOP_THICKNESS
-    ):
-        raise ValueError(
-            f"TABLETOP_HEIGHT 必须为有限数且大于 TABLETOP_THICKNESS，"
-            f"实际 TABLETOP_HEIGHT={TABLETOP_HEIGHT!r}, "
-            f"TABLETOP_THICKNESS={TABLETOP_THICKNESS!r}"
-        )
-
-    table_half_length = TABLE_LENGTH / 2
-    table_half_width = TABLE_WIDTH / 2
-    tabletop_half_thickness = TABLETOP_THICKNESS / 2
-    leg_half_width = TABLE_LEG_WIDTH / 2
-    leg_half_height = (TABLETOP_HEIGHT - TABLETOP_THICKNESS) / 2
-    leg_x = table_half_length - TABLE_LEG_END_INSET
-    leg_y = table_half_width - TABLE_LEG_SIDE_INSET
+    table_half_length = table.half_length
+    table_half_width = table.half_width
+    tabletop_half_thickness = table.top_thickness / 2.0
+    leg_half_width = leg_width / 2.0
+    leg_half_height = (table.surface_height - table.top_thickness) / 2.0
+    leg_x = table_half_length - leg_end_inset
+    leg_y = table_half_width - leg_side_inset
     if not (
         leg_half_width <= leg_x <= table_half_length - leg_half_width
         and leg_half_width <= leg_y <= table_half_width - leg_half_width
     ):
         raise ValueError(
-            f"桌腿位置不合法：leg_half_width={leg_half_width!r}, "
+            f"桌腿位置超出桌板范围：leg_half_width={leg_half_width!r}, "
             f"leg_x={leg_x!r}, leg_y={leg_y!r}, "
             f"table_half_length={table_half_length!r}, "
             f"table_half_width={table_half_width!r}, "
@@ -107,25 +75,32 @@ def build_table_xml() -> str:
     leg_elements = "\n".join(leg_geoms)
 
     tabletop_size = mjcf_vector(table_half_length, table_half_width, tabletop_half_thickness)
-    tabletop_pos = mjcf_vector(0, 0, TABLETOP_HEIGHT - tabletop_half_thickness)
-    table_center_pos = mjcf_vector(0, 0, TABLETOP_HEIGHT)
-    axis_x = mjcf_vector(0, 0, TABLETOP_HEIGHT, TABLE_FRAME_AXIS_LENGTH, 0, TABLETOP_HEIGHT)
-    axis_y = mjcf_vector(0, 0, TABLETOP_HEIGHT, 0, TABLE_FRAME_AXIS_LENGTH, TABLETOP_HEIGHT)
-    axis_z = mjcf_vector(0, 0, TABLETOP_HEIGHT, 0, 0, TABLETOP_HEIGHT + TABLE_FRAME_AXIS_LENGTH)
-    net_half_height = NET_HEIGHT / 2
-    net_half_width = table_half_width + NET_SIDE_OVERHANG
-    net_size = mjcf_vector(NET_THICKNESS / 2, net_half_width, net_half_height)
-    net_pos = mjcf_vector(0, 0, TABLETOP_HEIGHT + net_half_height)
+    tabletop_pos = mjcf_vector(0.0, 0.0, table.surface_height - tabletop_half_thickness)
+    tabletop_friction = mjcf_vector(*geom_friction(table.surface_friction))
+    table_center_pos = mjcf_vector(0.0, 0.0, table.surface_height)
+    axis_x = mjcf_vector(
+        0.0, 0.0, table.surface_height, TABLE_FRAME_AXIS_LENGTH, 0.0, table.surface_height
+    )
+    axis_y = mjcf_vector(
+        0.0, 0.0, table.surface_height, 0.0, TABLE_FRAME_AXIS_LENGTH, table.surface_height
+    )
+    axis_z = mjcf_vector(
+        0.0, 0.0, table.surface_height, 0.0, 0.0, table.surface_height + TABLE_FRAME_AXIS_LENGTH
+    )
+    net_half_height = table.net_height / 2.0
+    net_half_width = table_half_width + table.net_side_overhang
+    net_size = mjcf_vector(net_thickness / 2.0, net_half_width, net_half_height)
+    net_pos = mjcf_vector(0.0, 0.0, table.surface_height + net_half_height)
 
-    return f"""<!-- 由 {Path(__file__).name} 生成；请在脚本中修改尺寸。 -->
+    return f"""<!-- 由 {Path(__file__).name} 自动生成，参数来源为 TableConfig。 -->
 <mujoco model="table_tennis_table">
   <worldbody>
-    <!-- 原点在桌面中心正下方的地面，+x 指向对侧，+z 向上 -->
+    <!-- 世界坐标原点位于桌面中心正下方地面，+x 指向对侧，+z 向上 -->
     <geom name="tabletop" type="box" size="{tabletop_size}"
-          pos="{tabletop_pos}" rgba="0.10 0.30 0.55 1"/>
-    <!-- 桌面坐标系：原点在球台上表面中心，方向与 world 坐标系一致 -->
+          pos="{tabletop_pos}" friction="{tabletop_friction}" rgba="0.10 0.30 0.55 1"/>
+    <!-- 桌面坐标系：原点位于上表面中心，方向与 world 坐标系一致 -->
     <site name="table_center" pos="{table_center_pos}" size="{TABLE_CENTER_SITE_SIZE}" rgba="1 1 0 1"/>
-    <!-- 桌面坐标系调试轴：红=x（对侧），绿=y（机器人左侧），蓝=z（向上）。 -->
+    <!-- 桌面坐标系调试轴：红=+x，绿=+y，蓝=+z -->
     <geom name="table_frame_x" type="capsule" fromto="{axis_x}"
           size="{TABLE_FRAME_AXIS_RADIUS}" rgba="1 0 0 1" contype="0" conaffinity="0"/>
     <geom name="table_frame_y" type="capsule" fromto="{axis_y}"
@@ -144,17 +119,22 @@ def build_table_xml() -> str:
 
 
 def build_ball_xml(config: BallConfig | None = None) -> str:
-    """生成 ITTF 标准球的 MJCF 文本。"""
+    """根据 ``BallConfig`` 生成乒乓球 MJCF 文本。"""
     ball = BallConfig() if config is None else config
     radius = mjcf_vector(ball.radius)
     mass = mjcf_vector(ball.mass)
-    return f"""<!-- 由 {Path(__file__).name} 生成；球只定义物理属性，不定义初始状态。 -->
+    inertia = mjcf_vector(ball.moment_of_inertia)
+    fluid_coefficients = mjcf_vector(*ball.fluid_coefficients)
+    return f"""<!-- 由 {Path(__file__).name} 自动生成，参数来源为 BallConfig。 -->
 <mujoco model="table_tennis_ball">
   <worldbody>
     <body name="ball">
+      <inertial pos="0 0 0" mass="{mass}"
+                diaginertia="{inertia} {inertia} {inertia}"/>
       <freejoint name="ball_freejoint"/>
-      <geom name="ball_geom" type="sphere" size="{radius}" mass="{mass}"
-            rgba="1 0.45 0.05 1"/>
+      <geom name="ball_geom" type="sphere" size="{radius}"
+            shellinertia="false" fluidshape="ellipsoid"
+            fluidcoef="{fluid_coefficients}" rgba="1 0.45 0.05 1"/>
     </body>
   </worldbody>
 </mujoco>
@@ -162,9 +142,9 @@ def build_ball_xml(config: BallConfig | None = None) -> str:
 
 
 def write_xml(path: Path, xml: str) -> None:
-    """校验 MJCF 后原子写入目标文件。"""
+    """编译校验 MJCF 文本后原子写入目标路径。"""
     mujoco.MjModel.from_xml_string(xml)
-    temporary_path = None
+    temporary_path: Path | None = None
     try:
         with NamedTemporaryFile(
             mode="w", encoding="utf-8", newline="\n", dir=path.parent, delete=False
@@ -178,14 +158,10 @@ def write_xml(path: Path, xml: str) -> None:
 
 
 def main() -> None:
-    """生成球台和球的对象 MJCF。"""
-    objects_dir = Path(__file__).with_name("objects")
-    table_path = objects_dir / "table_tennis_table.xml"
-    ball_path = objects_dir / "table_tennis_ball.xml"
-
-    write_xml(table_path, build_table_xml())
-    write_xml(ball_path, build_ball_xml())
-    print(f"Generated {table_path.name} and {ball_path.name}")
+    """生成球台与乒乓球对象 MJCF 文件。"""
+    write_xml(TABLE_MODEL_PATH, build_table_xml())
+    write_xml(BALL_MODEL_PATH, build_ball_xml())
+    print(f"已生成 {TABLE_MODEL_PATH.name} 与 {BALL_MODEL_PATH.name}")
 
 
 if __name__ == "__main__":
