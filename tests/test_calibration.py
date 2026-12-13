@@ -100,6 +100,8 @@ def test_calibration_rejects_invalid_inputs(simulation: Simulation) -> None:
         calibration.measure_racket_cor(base, 5.0, start_distance=-1.0)
     with pytest.raises(ValueError, match="起始间隙"):
         calibration.measure_racket_cor(base, 5.0, start_distance=0.001, phase_offset=-0.002)
+    with pytest.raises(ValueError, match="步数超出上限"):
+        calibration.measure_racket_cor(base, 1.0e-6)
     with pytest.raises(ValueError, match="speeds"):
         calibration.sweep_ball_drag(base, [])
     with pytest.raises(ValueError, match="speeds"):
