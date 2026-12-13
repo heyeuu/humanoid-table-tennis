@@ -25,6 +25,9 @@ runs/
 # Local model dumps
 MJMODEL.TXT
 
+# G1 assets are fetched lazily; see models/objects/unitree_g1/assets.sha256
+models/objects/unitree_g1/assets/*.STL
+
 # Papers are kept locally, not redistributed
 doc/*.pdf
 

@@ -9,6 +9,9 @@ dependencies = [
     "pydantic>=2.10",
 ]
 
+[project.scripts]
+table-tennis = "humanoid_table_tennis.cli:main"
+
 [dependency-groups]
 dev = [
     "mypy>=1.18",
@@ -48,7 +51,7 @@ exclude_lines = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["src", "tests", "scripts", "models"]
+src = ["src", "tests", "models"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]

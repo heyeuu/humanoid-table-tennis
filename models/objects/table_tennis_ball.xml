@@ -1,0 +1,13 @@
+<!-- 由 generate_objects.py 自动生成，参数来源为 BallConfig。 -->
+<mujoco model="table_tennis_ball">
+  <worldbody>
+    <body name="ball">
+      <inertial pos="0 0 0" mass="0.0027"
+                diaginertia="7.2e-07 7.2e-07 7.2e-07"/>
+      <freejoint name="ball_freejoint"/>
+      <geom name="ball_geom" type="sphere" size="0.02"
+            shellinertia="false" fluidshape="ellipsoid"
+            fluidcoef="0.235 0.25 0 1 1" rgba="1 0.45 0.05 1"/>
+    </body>
+  </worldbody>
+</mujoco>

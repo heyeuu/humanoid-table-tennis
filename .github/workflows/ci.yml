@@ -19,6 +19,15 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
+      - name: Cache G1 assets
+        uses: actions/cache@v4
+        with:
+          path: models/objects/unitree_g1/assets
+          key: g1-assets-${{ hashFiles('models/objects/unitree_g1/assets.sha256') }}
+
+      - name: Fetch G1 assets
+        run: uv run table-tennis fetch-assets
+
       - name: Ruff lint
         run: uv run ruff check .
 
