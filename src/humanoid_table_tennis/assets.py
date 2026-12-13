@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import argparse
 import hashlib
-import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -156,27 +153,3 @@ def ensure_g1_assets(
     if remaining:
         raise RuntimeError(f"G1 资产校验失败：{', '.join(remaining)}")
     return asset_dir
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    """命令行入口：``--check`` 仅校验，``--force`` 强制重新下载。"""
-    parser = argparse.ArgumentParser(description="下载或校验 Unitree G1 网格资产。")
-    parser.add_argument("--check", action="store_true", help="仅校验资产完整性，不执行下载")
-    parser.add_argument("--force", action="store_true", help="强制重新下载清单内全部资产")
-    args = parser.parse_args(argv)
-
-    if args.check:
-        invalid = verify_assets()
-        if invalid:
-            print(f"G1 资产缺失或损坏：{', '.join(invalid)}", file=sys.stderr)
-            return 1
-        print("G1 资产校验通过")
-        return 0
-
-    try:
-        ensure_g1_assets(force=args.force)
-    except (OSError, ValueError, RuntimeError) as error:
-        print(f"准备 G1 资产失败：{error}", file=sys.stderr)
-        return 1
-    print(f"G1 资产已就绪：{G1_ASSETS_DIR}")
-    return 0

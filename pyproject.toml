@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.scripts]
-table-tennis = "humanoid_table_tennis.__main__:main"
+table-tennis = "humanoid_table_tennis.cli:main"
 
 [dependency-groups]
 dev = [

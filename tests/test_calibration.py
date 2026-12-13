@@ -1,14 +1,11 @@
-"""球台回弹、固定球拍恢复系数、球体阻力及统一 CLI 入口测试。"""
+"""球台回弹、固定球拍恢复系数与球体阻力测量测试。"""
 
-import json
 import math
-from pathlib import Path
 
 import mujoco
 import pytest
 
-from humanoid_table_tennis import __main__ as cli
-from humanoid_table_tennis import assets, calibration
+from humanoid_table_tennis import calibration
 from humanoid_table_tennis.config import SimulationConfig
 from humanoid_table_tennis.simulation import Simulation
 from humanoid_table_tennis.simulation.scene import BALL_TABLE_PAIR, require_id
@@ -100,50 +97,3 @@ def test_calibration_rejects_invalid_inputs(simulation: Simulation) -> None:
         calibration.sweep_ball_drag(base, [])
     with pytest.raises(ValueError, match="speeds"):
         calibration.sweep_ball_drag(base, [0.0])
-
-
-def test_unified_cli_calibrate_and_dispatch(
-    g1_assets: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    assert cli.main(["calibrate", "table", "--damping", "65.0", "--output-dir", str(tmp_path)]) == 0
-    assert (
-        cli.main(
-            [
-                "calibrate",
-                "racket",
-                "--damping",
-                "200.0",
-                "--speed",
-                "5.0",
-                "--output-dir",
-                str(tmp_path),
-            ]
-        )
-        == 0
-    )
-    assert cli.main(["calibrate", "ball", "--speed", "5.0", "--output-dir", str(tmp_path)]) == 0
-
-    for prefix in ("calibration_table_", "calibration_racket_", "validation_ball_"):
-        reports = list(tmp_path.glob(f"{prefix}*.json"))
-        assert len(reports) == 1
-        payload = json.loads(reports[0].read_text(encoding="utf-8"))
-        assert "git" in payload and "results" in payload
-
-    assert cli.main(["calibrate", "ball", "--speed", "-1.0", "--output-dir", str(tmp_path)]) == 1
-
-    monkeypatch.setattr(assets, "verify_assets", lambda: [])
-    assert cli.main(["fetch-assets", "--check"]) == 0
-
-    called = False
-
-    def fake_play() -> int:
-        nonlocal called
-        called = True
-        return 0
-
-    monkeypatch.setattr(cli, "play_main", fake_play)
-    assert cli.main(["play"]) == 0
-    assert called
-
-    with pytest.raises(SystemExit):
-        cli.main(["play", "--unknown"])

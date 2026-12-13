@@ -11,7 +11,7 @@ import time
 import mujoco.viewer
 
 from humanoid_table_tennis.config import SimulationConfig
-from humanoid_table_tennis.simulation.runtime import Simulation
+from humanoid_table_tennis.simulation import Simulation
 
 # GLFW 键码
 KEY_SERVE = 257  # Enter
@@ -70,8 +70,3 @@ def run_viewer(config: SimulationConfig | None = None) -> int:
             time.sleep(FRAME_SLEEP_SECONDS)
 
     return 0
-
-
-def main() -> int:
-    """交互式查看器命令行入口。"""
-    return run_viewer()

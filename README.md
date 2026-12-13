@@ -12,14 +12,17 @@
 
 ```text
 src/humanoid_table_tennis/
-  __main__.py      # 统一命令行入口（play / fetch-assets / calibrate）
+  __main__.py      # python -m humanoid_table_tennis 入口
   paths.py         # 项目共享路径
   config.py        # 球台、球、球拍、求解器与顶层仿真配置
   assets.py        # Unitree G1 网格资产校验与下载
-  simulation/      # 场景加载、配置写入、Simulation 运行时与交互查看器
-  calibration.py   # 球台、球拍与球体阻力的物理校准与验证
+  simulation/      # 无头 MuJoCo 仿真内核（场景加载、参数写入与 Simulation 运行时）
+  reporting.py     # 通用实验元数据与时间戳 JSON 报告原子写入
+  calibration.py   # 球台、球拍与球体阻力的物理校准与验证测量
+  viewer.py        # 交互式 MuJoCo 场景查看器
+  cli.py           # 统一命令行入口（play / fetch-assets / calibrate）
 models/            # MJCF 对象、组合场景与参数化生成脚本
-tests/             # 单元与物理一致性测试
+tests/             # 按模块划分的单元与物理一致性测试
 doc/               # 物理参数与校准记录
 ```
 

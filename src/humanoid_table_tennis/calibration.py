@@ -1,17 +1,11 @@
-"""球台回弹、固定球拍恢复系数与球体空气阻力的物理校准与验证工具。"""
+"""球台回弹、固定球拍恢复系数与球体空气阻力的物理校准与验证测量。"""
 
 from __future__ import annotations
 
-import argparse
-import json
 import math
 import statistics
-import subprocess
-import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 import mujoco
@@ -25,7 +19,6 @@ from humanoid_table_tennis.config import (
     require_positive_real,
     require_positive_sequence,
 )
-from humanoid_table_tennis.paths import OUTPUTS_DIR, PROJECT_ROOT
 from humanoid_table_tennis.simulation import Simulation, load_model
 from humanoid_table_tennis.simulation.scene import BALL_GEOM, TABLETOP_GEOM, require_id
 
@@ -70,39 +63,6 @@ class BallDragResult:
 
     speed: float
     drag_coefficient: float
-
-
-def _git_info() -> dict[str, object]:
-    commit = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=PROJECT_ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    status = subprocess.run(
-        ["git", "status", "--porcelain"],
-        cwd=PROJECT_ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return {
-        "commit": commit.stdout.strip() if commit.returncode == 0 else None,
-        "dirty": bool(status.stdout.strip()) if status.returncode == 0 else None,
-    }
-
-
-def _write_report(
-    prefix: str,
-    payload: dict[str, object],
-    output_dir: Path = OUTPUTS_DIR,
-) -> Path:
-    output_dir.mkdir(parents=True, exist_ok=True)
-    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-    path = output_dir / f"{prefix}_{timestamp}.json"
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return path
 
 
 def _has_ball_table_contact(data: mujoco.MjData, ball_geom: int, table_geom: int) -> bool:
@@ -375,131 +335,3 @@ def sweep_ball_drag(config: SimulationConfig, speeds: Sequence[float]) -> list[B
     """测量多个来流速度 (m/s) 下的球体阻力系数。"""
     validated = require_positive_sequence(speeds, "speeds")
     return [measure_drag_coefficient(config, speed) for speed in validated]
-
-
-def _run_table_cli(args: argparse.Namespace) -> int:
-    base = SimulationConfig()
-    rows = sweep_table_damping(
-        None,
-        base,
-        args.damping,
-        args.friction,
-        position=(args.position[0], args.position[1]),
-    )
-    target = float(rows[0]["target_rebound_height"])
-    print(f"ITTF 30 cm 落球目标回弹高度：{target:.4f} m（摩擦={args.friction:.3f}）")
-    for row in rows:
-        print(
-            f"damping={row['damping']:6.1f}: rebound={row['mean_rebound']:.4f} +/- "
-            f"{row['std_rebound']:.4f} m, min={row['min_rebound']:.4f}, "
-            f"max={row['max_rebound']:.4f}, penetration={row['max_penetration'] * 1000:.2f} mm"
-        )
-    path = _write_report(
-        "calibration_table",
-        {
-            "target_rebound_height": target,
-            "position": list(args.position),
-            "phase_offsets": list(TABLE_DEFAULT_PHASE_OFFSETS),
-            "git": _git_info(),
-            "default_config": base.model_dump(mode="json"),
-            "results": rows,
-        },
-        args.output_dir,
-    )
-    print(f"报告路径：{path}")
-    return 0
-
-
-def _run_racket_cli(args: argparse.Namespace) -> int:
-    base = SimulationConfig()
-    rows = sweep_racket_damping(base, args.damping, args.speed)
-    for row in rows:
-        print(
-            f"damping={row['damping']:6.1f}, speed={row['speed']:4.1f} m/s: "
-            f"e={row['mean_cor']:.3f} +/- {row['std_cor']:.3f}, "
-            f"target={row['target_cor']:.3f}, penetration={row['max_penetration'] * 1000:.2f} mm"
-        )
-    path = _write_report(
-        "calibration_racket",
-        {
-            "start_distance": RACKET_DEFAULT_START_DISTANCE,
-            "phase_offsets": list(RACKET_DEFAULT_PHASE_OFFSETS),
-            "git": _git_info(),
-            "default_config": base.model_dump(mode="json"),
-            "results": rows,
-        },
-        args.output_dir,
-    )
-    print(f"报告路径：{path}")
-    return 0
-
-
-def _run_ball_cli(args: argparse.Namespace) -> int:
-    config = SimulationConfig()
-    results = sweep_ball_drag(config, args.speed)
-    coefficients = [result.drag_coefficient for result in results]
-    mean = statistics.fmean(coefficients)
-    print(f"平均 C_D={mean:.4f}（文献参考约 {LITERATURE_DRAG_COEFFICIENT:.2f}）")
-    for result in results:
-        print(f"speed={result.speed:4.1f} m/s: C_D={result.drag_coefficient:.4f}")
-    path = _write_report(
-        "validation_ball",
-        {
-            "literature_drag_coefficient": LITERATURE_DRAG_COEFFICIENT,
-            "mean_drag_coefficient": mean,
-            "std_drag_coefficient": statistics.pstdev(coefficients),
-            "git": _git_info(),
-            "config": config.model_dump(mode="json"),
-            "results": [
-                {"speed": result.speed, "drag_coefficient": result.drag_coefficient}
-                for result in results
-            ],
-        },
-        args.output_dir,
-    )
-    print(f"报告路径：{path}")
-    return 0
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    """物理校准与验证统一命令行入口。"""
-    parser = argparse.ArgumentParser(
-        prog="table-tennis calibrate",
-        description="运行球台回弹、固定球拍恢复系数或球体空气阻力校准。",
-    )
-    subparsers = parser.add_subparsers(dest="target", required=True)
-
-    table_parser = subparsers.add_parser("table", help="球台 30 cm 落球回弹校准")
-    table_parser.add_argument(
-        "--damping", type=float, nargs="+", default=list(TABLE_DEFAULT_DAMPINGS)
-    )
-    table_parser.add_argument("--friction", type=float, default=TABLE_DEFAULT_FRICTION)
-    table_parser.add_argument(
-        "--position", type=float, nargs=2, default=list(TABLE_DEFAULT_POSITION), metavar=("X", "Y")
-    )
-    table_parser.add_argument("--output-dir", type=Path, default=OUTPUTS_DIR)
-
-    racket_parser = subparsers.add_parser("racket", help="固定球拍法向恢复系数校准")
-    racket_parser.add_argument(
-        "--damping", type=float, nargs="+", default=list(RACKET_DEFAULT_DAMPINGS)
-    )
-    racket_parser.add_argument(
-        "--speed", type=float, nargs="+", default=list(RACKET_DEFAULT_SPEEDS)
-    )
-    racket_parser.add_argument("--output-dir", type=Path, default=OUTPUTS_DIR)
-
-    ball_parser = subparsers.add_parser("ball", help="球体空气阻力系数验证")
-    ball_parser.add_argument("--speed", type=float, nargs="+", default=list(BALL_DEFAULT_SPEEDS))
-    ball_parser.add_argument("--output-dir", type=Path, default=OUTPUTS_DIR)
-
-    args = parser.parse_args(argv)
-    handlers = {
-        "table": _run_table_cli,
-        "racket": _run_racket_cli,
-        "ball": _run_ball_cli,
-    }
-    try:
-        return handlers[args.target](args)
-    except ValueError as error:
-        print(f"参数错误：{error}", file=sys.stderr)
-        return 1

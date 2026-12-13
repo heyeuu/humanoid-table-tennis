@@ -11,7 +11,7 @@ from types import TracebackType
 import pytest
 
 from humanoid_table_tennis import assets
-from humanoid_table_tennis.paths import G1_ASSETS_DIR, G1_DIR, G1_MODEL_PATH
+from humanoid_table_tennis.paths import G1_DIR, G1_MODEL_PATH
 
 RACKET_MESHES = (
     "racket/racket_base.stl",
@@ -152,37 +152,6 @@ def test_ensure_force_redownloads_present_asset(
     assets.ensure_g1_assets(asset_dir, manifest_path, force=True)
 
     assert called
-
-
-def test_main_check_ok(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(assets, "verify_assets", lambda: [])
-
-    assert assets.main(["--check"]) == 0
-
-
-def test_main_check_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(assets, "verify_assets", lambda: ["pelvis.STL"])
-
-    assert assets.main(["--check"]) == 1
-
-
-def test_main_prepares_assets(monkeypatch: pytest.MonkeyPatch) -> None:
-    def fake_ensure(*, force: bool) -> Path:
-        assert force is False
-        return G1_ASSETS_DIR
-
-    monkeypatch.setattr(assets, "ensure_g1_assets", fake_ensure)
-
-    assert assets.main([]) == 0
-
-
-def test_main_reports_prepare_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    def fake_ensure(*, force: bool) -> Path:
-        raise RuntimeError("offline")
-
-    monkeypatch.setattr(assets, "ensure_g1_assets", fake_ensure)
-
-    assert assets.main(["--force"]) == 1
 
 
 class FakeResponse:
