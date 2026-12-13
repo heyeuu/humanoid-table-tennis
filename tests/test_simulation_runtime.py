@@ -8,8 +8,10 @@ import pytest
 from humanoid_table_tennis.config import SimulationConfig
 from humanoid_table_tennis.simulation import Simulation
 from humanoid_table_tennis.simulation.scene import (
+    BALL_NET_PAIR,
     BALL_RACKET_PAIR,
     BALL_TABLE_PAIR,
+    NET_GEOM,
     RACKET_BLADE_GEOM,
     STAND_KEY,
     TABLETOP_GEOM,
@@ -27,7 +29,7 @@ def test_reset_state_is_complete(simulation: Simulation) -> None:
     sim.reset()
 
     assert sim.time == pytest.approx(0.0)
-    assert sim.base_position.tolist() == pytest.approx([-1.77, 0.0, 0.79])
+    assert sim.base_position.tolist() == pytest.approx([-1.77, 0.0, 0.792])
     assert sim.base_quaternion.tolist() == pytest.approx([1.0, 0.0, 0.0, 0.0])
     assert sim.ball_position.tolist() == pytest.approx([-2.5, 0.0, 0.02])
     assert sim.ball_velocity.tolist() == pytest.approx([0.0, 0.0, 0.0])
@@ -116,34 +118,44 @@ def test_config_overrides_do_not_mutate_external_model(scene_model: mujoco.MjMod
     original_timestep = scene_model.opt.timestep
     base = SimulationConfig()
     solver = base.ball_table_solver.model_copy(update={"damping": 77.0})
+    net_solver = base.ball_net_solver.model_copy(update={"damping": 600.0})
     config = base.model_copy(
         update={
             "timestep": 0.0005,
             "control_frequency": 100.0,
+            "table": base.table.model_copy(update={"net_friction": 0.6}),
             "ball_table_solver": solver,
+            "ball_net_solver": net_solver,
         }
     )
     sim = Simulation(config=config, model=scene_model)
 
     table_pair = require_id(sim.model, mujoco.mjtObj.mjOBJ_PAIR, BALL_TABLE_PAIR)
     racket_pair = require_id(sim.model, mujoco.mjtObj.mjOBJ_PAIR, BALL_RACKET_PAIR)
+    net_pair = require_id(sim.model, mujoco.mjtObj.mjOBJ_PAIR, BALL_NET_PAIR)
     blade = require_id(sim.model, mujoco.mjtObj.mjOBJ_GEOM, RACKET_BLADE_GEOM)
     tabletop = require_id(sim.model, mujoco.mjtObj.mjOBJ_GEOM, TABLETOP_GEOM)
+    net_geom = require_id(sim.model, mujoco.mjtObj.mjOBJ_GEOM, NET_GEOM)
 
     assert scene_model.opt.timestep == pytest.approx(original_timestep)
     assert scene_model.pair_solref[table_pair].tolist() == pytest.approx(
         base.ball_table_solver.solref
     )
+    assert scene_model.pair_solref[net_pair].tolist() == pytest.approx(base.ball_net_solver.solref)
+    assert scene_model.geom_friction[net_geom].tolist()[0] == pytest.approx(base.table.net_friction)
     assert sim.model.opt.timestep == pytest.approx(0.0005)
     assert sim.model.pair_solref[table_pair].tolist() == pytest.approx([-1.0e6, -77.0])
+    assert sim.model.pair_solref[net_pair].tolist() == pytest.approx([-3.0e5, -600.0])
     assert sim.model.pair_friction[table_pair].tolist()[0] == pytest.approx(
         base.table.surface_friction
     )
     assert sim.model.pair_friction[racket_pair].tolist()[0] == pytest.approx(
         base.racket.rubber_friction
     )
+    assert sim.model.pair_friction[net_pair].tolist()[0] == pytest.approx(0.6)
     assert sim.model.geom_friction[blade].tolist()[0] == pytest.approx(base.racket.rubber_friction)
     assert sim.model.geom_friction[tabletop].tolist()[0] == pytest.approx(
         base.table.surface_friction
     )
+    assert sim.model.geom_friction[net_geom].tolist()[0] == pytest.approx(0.6)
     assert sim.control_decimation == 20

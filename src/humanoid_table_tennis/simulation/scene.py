@@ -14,11 +14,13 @@ STAND_KEY = "stand"
 BALL_JOINT = "ball_freejoint"
 BALL_GEOM = "ball_geom"
 TABLETOP_GEOM = "tabletop"
+NET_GEOM = "net"
 RACKET_CENTER_SITE = "racket_center"
 RACKET_BLADE_GEOM = "racket_blade_collision"
 RACKET_HANDLE_GEOM = "racket_handle_collision"
 BALL_TABLE_PAIR = "ball_table"
 BALL_RACKET_PAIR = "ball_racket_blade"
+BALL_NET_PAIR = "ball_net"
 
 _INTEGRATORS: dict[str, int] = {
     "implicitfast": int(mujoco.mjtIntegrator.mjINT_IMPLICITFAST),
@@ -56,6 +58,9 @@ def apply_physics_config(model: mujoco.MjModel, config: SimulationConfig) -> Non
     tabletop = require_id(model, mujoco.mjtObj.mjOBJ_GEOM, TABLETOP_GEOM)
     model.geom_friction[tabletop] = geom_friction(config.table.surface_friction)
 
+    net_geom = require_id(model, mujoco.mjtObj.mjOBJ_GEOM, NET_GEOM)
+    model.geom_friction[net_geom] = geom_friction(config.table.net_friction)
+
     for geom_name in (RACKET_BLADE_GEOM, RACKET_HANDLE_GEOM):
         geom_id = require_id(model, mujoco.mjtObj.mjOBJ_GEOM, geom_name)
         model.geom_friction[geom_id] = geom_friction(config.racket.rubber_friction)
@@ -63,6 +68,7 @@ def apply_physics_config(model: mujoco.MjModel, config: SimulationConfig) -> Non
     paired_contacts = (
         (BALL_TABLE_PAIR, config.ball_table_solver, config.table.surface_friction),
         (BALL_RACKET_PAIR, config.ball_racket_solver, config.racket.rubber_friction),
+        (BALL_NET_PAIR, config.ball_net_solver, config.table.net_friction),
     )
     for pair_name, solver, sliding_friction in paired_contacts:
         pair_id = require_id(model, mujoco.mjtObj.mjOBJ_PAIR, pair_name)

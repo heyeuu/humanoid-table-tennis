@@ -1,18 +1,44 @@
 <!-- 由 generate_objects.py 自动生成，参数来源为 TableConfig。 -->
 <mujoco model="table_tennis_table">
+  <asset>
+    <texture name="table_net_texture" type="2d" builtin="flat" mark="edge"
+             rgb1="0.10 0.12 0.15" rgb2="0.10 0.12 0.15" markrgb="0.88 0.90 0.92"
+             width="16" height="16"/>
+    <material name="table_net_material" texture="table_net_texture"
+              texuniform="true" texrepeat="45 45" rgba="1 1 1 0.65"/>
+  </asset>
   <worldbody>
     <!-- 世界坐标原点位于桌面中心正下方地面，+x 指向对侧，+z 向上 -->
     <geom name="tabletop" type="box" size="1.37 0.7625 0.0125"
           pos="0 0 0.7475" friction="0.25 0.005 0.0001" rgba="0.10 0.30 0.55 1"/>
-    <!-- 桌面坐标系：原点位于上表面中心，方向与 world 坐标系一致 -->
-    <site name="table_center" pos="0 0 0.76" size="0.02" rgba="1 1 0 1"/>
-    <!-- 桌面坐标系调试轴：红=+x，绿=+y，蓝=+z -->
+    <!-- ITTF 白色边线（2 cm）、端线（2 cm）与双打中线（3 mm），纯视觉不参与碰撞 -->
+    <geom name="table_sideline_left" type="box" size="1.37 0.01 0.0002"
+          pos="0 0.7525 0.7602" rgba="0.95 0.96 0.96 1"
+          contype="0" conaffinity="0" group="2"/>
+    <geom name="table_sideline_right" type="box" size="1.37 0.01 0.0002"
+          pos="0 -0.7525 0.7602" rgba="0.95 0.96 0.96 1"
+          contype="0" conaffinity="0" group="2"/>
+    <geom name="table_endline_near" type="box" size="0.01 0.7425 0.0002"
+          pos="-1.36 0 0.7602" rgba="0.95 0.96 0.96 1"
+          contype="0" conaffinity="0" group="2"/>
+    <geom name="table_endline_far" type="box" size="0.01 0.7425 0.0002"
+          pos="1.36 0 0.7602" rgba="0.95 0.96 0.96 1"
+          contype="0" conaffinity="0" group="2"/>
+    <geom name="table_center_line" type="box" size="1.35 0.0015 0.0002"
+          pos="0 0 0.7602" rgba="0.95 0.96 0.96 1"
+          contype="0" conaffinity="0" group="2"/>
+    <!-- 桌面坐标系调试标记（归入 group="4"，查看器按 4 切换）：原点位于上表面中心，红=+x，绿=+y，蓝=+z -->
+    <site name="table_center" pos="0 0 0.76" size="0.02"
+          rgba="1 1 0 1" group="4"/>
     <geom name="table_frame_x" type="capsule" fromto="0 0 0.76 0.2 0 0.76"
-          size="0.003" rgba="1 0 0 1" contype="0" conaffinity="0"/>
+          size="0.003" rgba="1 0 0 1"
+          contype="0" conaffinity="0" group="4"/>
     <geom name="table_frame_y" type="capsule" fromto="0 0 0.76 0 0.2 0.76"
-          size="0.003" rgba="0 1 0 1" contype="0" conaffinity="0"/>
+          size="0.003" rgba="0 1 0 1"
+          contype="0" conaffinity="0" group="4"/>
     <geom name="table_frame_z" type="capsule" fromto="0 0 0.76 0 0 0.96"
-          size="0.003" rgba="0 0 1 1" contype="0" conaffinity="0"/>
+          size="0.003" rgba="0 0 1 1"
+          contype="0" conaffinity="0" group="4"/>
     <!-- 桌腿 -->
     <geom name="table_leg_near_left" type="box" size="0.035 0.035 0.3675"
           pos="-1 0.55 0.3675" rgba="0.22 0.24 0.27 1"/>
@@ -23,8 +49,21 @@
     <geom name="table_leg_far_right" type="box" size="0.035 0.035 0.3675"
           pos="1 -0.55 0.3675" rgba="0.22 0.24 0.27 1"/>
 
-    <!-- 球网（薄盒近似） -->
+    <!-- 球网（薄盒物理碰撞，归入碰撞组 group="3"）与纯视觉网格面、网带、网柱 -->
     <geom name="net" type="box" size="0.004 0.915 0.07625"
-          pos="0 0 0.83625" rgba="0.16 0.18 0.20 1"/>
+          pos="0 0 0.83625" friction="0.5 0.005 0.0001"
+          group="3" rgba="0.10 0.12 0.15 0.25"/>
+    <geom name="net_mesh" type="box" size="0.07625 0.915 0.001"
+          pos="0 0 0.83625" quat="0.70710678 0 0.70710678 0"
+          material="table_net_material" contype="0" conaffinity="0" group="2"/>
+    <geom name="net_top_tape" type="box" size="0.0045 0.915 0.0075"
+          pos="0 0 0.905" rgba="0.95 0.96 0.96 1"
+          contype="0" conaffinity="0" group="2"/>
+    <geom name="net_post_left" type="cylinder" size="0.006 0.07625"
+          pos="0 0.915 0.83625" rgba="0.22 0.24 0.27 1"
+          contype="0" conaffinity="0" group="2"/>
+    <geom name="net_post_right" type="cylinder" size="0.006 0.07625"
+          pos="0 -0.915 0.83625" rgba="0.22 0.24 0.27 1"
+          contype="0" conaffinity="0" group="2"/>
   </worldbody>
 </mujoco>

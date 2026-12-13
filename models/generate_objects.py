@@ -22,7 +22,15 @@ TABLE_LEG_END_INSET = 0.37
 TABLE_LEG_SIDE_INSET = 0.2125
 NET_THICKNESS = 0.008
 
-# 桌面坐标系调试轴与中心标记显示尺寸
+# ITTF 球台标线与球网视觉细化尺寸（纯视觉，不参与碰撞）
+BORDER_LINE_WIDTH = 0.02
+CENTER_LINE_WIDTH = 0.003
+LINE_THICKNESS = 0.0004
+NET_TOP_TAPE_HEIGHT = 0.015
+NET_TOP_TAPE_THICKNESS = 0.009
+NET_POST_RADIUS = 0.006
+
+# 桌面坐标系调试轴与中心标记显示尺寸（归入 group="4"，默认隐藏，查看器按 4 切换）
 TABLE_FRAME_AXIS_LENGTH = 0.2
 TABLE_FRAME_AXIS_RADIUS = 0.003
 TABLE_CENTER_SITE_SIZE = 0.02
@@ -77,6 +85,32 @@ def build_table_xml(config: TableConfig | None = None) -> str:
     tabletop_size = mjcf_vector(table_half_length, table_half_width, tabletop_half_thickness)
     tabletop_pos = mjcf_vector(0.0, 0.0, table.surface_height - tabletop_half_thickness)
     tabletop_friction = mjcf_vector(*geom_friction(table.surface_friction))
+    net_friction = mjcf_vector(*geom_friction(table.net_friction))
+
+    border_width = require_positive_real(BORDER_LINE_WIDTH, "BORDER_LINE_WIDTH")
+    center_line_width = require_positive_real(CENTER_LINE_WIDTH, "CENTER_LINE_WIDTH")
+    line_half_thickness = require_positive_real(LINE_THICKNESS, "LINE_THICKNESS") / 2.0
+    if border_width >= table_half_width or border_width >= table_half_length:
+        raise ValueError(
+            f"球台边线宽度超出桌面尺寸：BORDER_LINE_WIDTH={BORDER_LINE_WIDTH!r}, "
+            f"table_half_length={table_half_length!r}, table_half_width={table_half_width!r}"
+        )
+    line_z = table.surface_height + line_half_thickness
+    sideline_size = mjcf_vector(table_half_length, border_width / 2.0, line_half_thickness)
+    sideline_y = table_half_width - border_width / 2.0
+    endline_size = mjcf_vector(
+        border_width / 2.0, table_half_width - border_width, line_half_thickness
+    )
+    endline_x = table_half_length - border_width / 2.0
+    center_line_size = mjcf_vector(
+        table_half_length - border_width, center_line_width / 2.0, line_half_thickness
+    )
+    sideline_left_pos = mjcf_vector(0.0, sideline_y, line_z)
+    sideline_right_pos = mjcf_vector(0.0, -sideline_y, line_z)
+    endline_near_pos = mjcf_vector(-endline_x, 0.0, line_z)
+    endline_far_pos = mjcf_vector(endline_x, 0.0, line_z)
+    center_line_pos = mjcf_vector(0.0, 0.0, line_z)
+
     table_center_pos = mjcf_vector(0.0, 0.0, table.surface_height)
     axis_x = mjcf_vector(
         0.0, 0.0, table.surface_height, TABLE_FRAME_AXIS_LENGTH, 0.0, table.surface_height
@@ -92,27 +126,80 @@ def build_table_xml(config: TableConfig | None = None) -> str:
     net_size = mjcf_vector(net_thickness / 2.0, net_half_width, net_half_height)
     net_pos = mjcf_vector(0.0, 0.0, table.surface_height + net_half_height)
 
+    net_tape_half_height = require_positive_real(NET_TOP_TAPE_HEIGHT, "NET_TOP_TAPE_HEIGHT") / 2.0
+    net_tape_half_thickness = (
+        require_positive_real(NET_TOP_TAPE_THICKNESS, "NET_TOP_TAPE_THICKNESS") / 2.0
+    )
+    net_post_radius = require_positive_real(NET_POST_RADIUS, "NET_POST_RADIUS")
+    net_tape_size = mjcf_vector(net_tape_half_thickness, net_half_width, net_tape_half_height)
+    net_tape_pos = mjcf_vector(
+        0.0, 0.0, table.surface_height + table.net_height - net_tape_half_height
+    )
+    net_mesh_size = mjcf_vector(net_half_height, net_half_width, 0.001)
+    net_post_size = mjcf_vector(net_post_radius, net_half_height)
+    net_post_left_pos = mjcf_vector(0.0, net_half_width, table.surface_height + net_half_height)
+    net_post_right_pos = mjcf_vector(0.0, -net_half_width, table.surface_height + net_half_height)
+
     return f"""<!-- 由 {Path(__file__).name} 自动生成，参数来源为 TableConfig。 -->
 <mujoco model="table_tennis_table">
+  <asset>
+    <texture name="table_net_texture" type="2d" builtin="flat" mark="edge"
+             rgb1="0.10 0.12 0.15" rgb2="0.10 0.12 0.15" markrgb="0.88 0.90 0.92"
+             width="16" height="16"/>
+    <material name="table_net_material" texture="table_net_texture"
+              texuniform="true" texrepeat="45 45" rgba="1 1 1 0.65"/>
+  </asset>
   <worldbody>
     <!-- 世界坐标原点位于桌面中心正下方地面，+x 指向对侧，+z 向上 -->
     <geom name="tabletop" type="box" size="{tabletop_size}"
           pos="{tabletop_pos}" friction="{tabletop_friction}" rgba="0.10 0.30 0.55 1"/>
-    <!-- 桌面坐标系：原点位于上表面中心，方向与 world 坐标系一致 -->
-    <site name="table_center" pos="{table_center_pos}" size="{TABLE_CENTER_SITE_SIZE}" rgba="1 1 0 1"/>
-    <!-- 桌面坐标系调试轴：红=+x，绿=+y，蓝=+z -->
+    <!-- ITTF 白色边线（2 cm）、端线（2 cm）与双打中线（3 mm），纯视觉不参与碰撞 -->
+    <geom name="table_sideline_left" type="box" size="{sideline_size}"
+          pos="{sideline_left_pos}" rgba="0.95 0.96 0.96 1"
+          contype="0" conaffinity="0" group="2"/>
+    <geom name="table_sideline_right" type="box" size="{sideline_size}"
+          pos="{sideline_right_pos}" rgba="0.95 0.96 0.96 1"
+          contype="0" conaffinity="0" group="2"/>
+    <geom name="table_endline_near" type="box" size="{endline_size}"
+          pos="{endline_near_pos}" rgba="0.95 0.96 0.96 1"
+          contype="0" conaffinity="0" group="2"/>
+    <geom name="table_endline_far" type="box" size="{endline_size}"
+          pos="{endline_far_pos}" rgba="0.95 0.96 0.96 1"
+          contype="0" conaffinity="0" group="2"/>
+    <geom name="table_center_line" type="box" size="{center_line_size}"
+          pos="{center_line_pos}" rgba="0.95 0.96 0.96 1"
+          contype="0" conaffinity="0" group="2"/>
+    <!-- 桌面坐标系调试标记（归入 group="4"，查看器按 4 切换）：原点位于上表面中心，红=+x，绿=+y，蓝=+z -->
+    <site name="table_center" pos="{table_center_pos}" size="{TABLE_CENTER_SITE_SIZE}"
+          rgba="1 1 0 1" group="4"/>
     <geom name="table_frame_x" type="capsule" fromto="{axis_x}"
-          size="{TABLE_FRAME_AXIS_RADIUS}" rgba="1 0 0 1" contype="0" conaffinity="0"/>
+          size="{TABLE_FRAME_AXIS_RADIUS}" rgba="1 0 0 1"
+          contype="0" conaffinity="0" group="4"/>
     <geom name="table_frame_y" type="capsule" fromto="{axis_y}"
-          size="{TABLE_FRAME_AXIS_RADIUS}" rgba="0 1 0 1" contype="0" conaffinity="0"/>
+          size="{TABLE_FRAME_AXIS_RADIUS}" rgba="0 1 0 1"
+          contype="0" conaffinity="0" group="4"/>
     <geom name="table_frame_z" type="capsule" fromto="{axis_z}"
-          size="{TABLE_FRAME_AXIS_RADIUS}" rgba="0 0 1 1" contype="0" conaffinity="0"/>
+          size="{TABLE_FRAME_AXIS_RADIUS}" rgba="0 0 1 1"
+          contype="0" conaffinity="0" group="4"/>
     <!-- 桌腿 -->
 {leg_elements}
 
-    <!-- 球网（薄盒近似） -->
+    <!-- 球网（薄盒物理碰撞，归入碰撞组 group="3"）与纯视觉网格面、网带、网柱 -->
     <geom name="net" type="box" size="{net_size}"
-          pos="{net_pos}" rgba="0.16 0.18 0.20 1"/>
+          pos="{net_pos}" friction="{net_friction}"
+          group="3" rgba="0.10 0.12 0.15 0.25"/>
+    <geom name="net_mesh" type="box" size="{net_mesh_size}"
+          pos="{net_pos}" quat="0.70710678 0 0.70710678 0"
+          material="table_net_material" contype="0" conaffinity="0" group="2"/>
+    <geom name="net_top_tape" type="box" size="{net_tape_size}"
+          pos="{net_tape_pos}" rgba="0.95 0.96 0.96 1"
+          contype="0" conaffinity="0" group="2"/>
+    <geom name="net_post_left" type="cylinder" size="{net_post_size}"
+          pos="{net_post_left_pos}" rgba="0.22 0.24 0.27 1"
+          contype="0" conaffinity="0" group="2"/>
+    <geom name="net_post_right" type="cylinder" size="{net_post_size}"
+          pos="{net_post_right_pos}" rgba="0.22 0.24 0.27 1"
+          contype="0" conaffinity="0" group="2"/>
   </worldbody>
 </mujoco>
 """

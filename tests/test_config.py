@@ -43,6 +43,7 @@ def test_strict_config_rejects_unknown_field_and_is_frozen(
     [
         (TableConfig, "length", float("inf")),
         (TableConfig, "surface_friction", float("nan")),
+        (TableConfig, "net_friction", float("nan")),
         (TableConfig, "coefficient_of_restitution", float("-inf")),
         (BallConfig, "radius", float("nan")),
         (BallConfig, "mass", float("inf")),
@@ -78,6 +79,7 @@ def test_table_defaults_and_coordinate_transforms() -> None:
     assert config.half_width == pytest.approx(0.7625)
     assert config.hit_plane_x == pytest.approx(-1.37)
     assert config.surface_friction == pytest.approx(0.25)
+    assert config.net_friction == pytest.approx(0.5)
     assert config.coefficient_of_restitution == pytest.approx(0.876)
 
     custom = TableConfig(length=2.0)
@@ -115,6 +117,7 @@ def test_table_rejects_invalid_points(point: tuple[float, ...]) -> None:
         {"length": 0.0},
         {"top_thickness": 1.0},
         {"surface_friction": -0.1},
+        {"net_friction": -0.1},
         {"coefficient_of_restitution": 0.0},
         {"coefficient_of_restitution": 1.0},
     ],
@@ -211,6 +214,9 @@ def test_simulation_config_defaults_and_overrides() -> None:
     assert base.control_decimation == 20
     assert base.ball_table_solver.damping == pytest.approx(65.0)
     assert base.ball_racket_solver.damping == pytest.approx(200.0)
+    assert base.ball_net_solver.stiffness == pytest.approx(3.0e5)
+    assert base.ball_net_solver.damping == pytest.approx(700.0)
+    assert base.ball_net_solver.solimp == pytest.approx((0.9, 0.95, 0.001, 0.5, 2.0))
     assert base.ball_table_solver.solreffriction == pytest.approx((-0.0, -200.0))
 
     updated = base.model_copy(

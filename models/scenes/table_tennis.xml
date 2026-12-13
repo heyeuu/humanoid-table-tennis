@@ -34,13 +34,17 @@
     <pair name="ball_racket_blade" geom1="ball_geom" geom2="racket_blade_collision"
           solref="-1000000 -200" solimp="0.98 0.99 0.001 0.5 2"
           friction="0.8 0.8 0.005 0.0001 0.0001"/>
+    <!-- 球-网接触：高阻尼低弹性薄盒近似，抑制高速穿透并吸收大部分法向动能，与 SimulationConfig 同步。 -->
+    <pair name="ball_net" geom1="ball_geom" geom2="net"
+          solref="-300000 -700" solimp="0.9 0.95 0.001 0.5 2"
+          friction="0.5 0.5 0.005 0.0001 0.0001"/>
   </contact>
 
   <!-- preview：静态构型预览（球位于机器人侧击球面附近）。
        stand：默认初始站立状态（球静置于机器人后方地面）。 -->
   <keyframe>
     <key name="preview"
-         qpos="-1.77 0 0.79 1 0 0 0
+         qpos="-1.77 0 0.792 1 0 0 0
                0 0 0 0 0 0 0 0 0 0 0 0
                0 0 0
                0.2 0.2 0 1.28 0 0 0
@@ -51,7 +55,7 @@
                0.2 0.2 0 1.28 0 0 0
                0.2 -0.2 0 1.28 0 0 0"/>
     <key name="stand"
-         qpos="-1.77 0 0.79 1 0 0 0
+         qpos="-1.77 0 0.792 1 0 0 0
                0 0 0 0 0 0 0 0 0 0 0 0
                0 0 0
                0.2 0.2 0 1.28 0 0 0

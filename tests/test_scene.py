@@ -11,6 +11,7 @@ from humanoid_table_tennis.paths import G1_MODEL_PATH
 from humanoid_table_tennis.simulation.scene import (
     BALL_GEOM,
     BALL_JOINT,
+    BALL_NET_PAIR,
     BALL_RACKET_PAIR,
     BALL_TABLE_PAIR,
     RACKET_BLADE_GEOM,
@@ -106,17 +107,27 @@ def test_scene_physics_and_contact_defaults(scene_model: mujoco.MjModel) -> None
 
     table_pair = require_id(scene_model, mujoco.mjtObj.mjOBJ_PAIR, BALL_TABLE_PAIR)
     racket_pair = require_id(scene_model, mujoco.mjtObj.mjOBJ_PAIR, BALL_RACKET_PAIR)
+    net_pair = require_id(scene_model, mujoco.mjtObj.mjOBJ_PAIR, BALL_NET_PAIR)
     assert scene_model.pair_solref[table_pair].tolist() == pytest.approx(
         config.ball_table_solver.solref
     )
     assert scene_model.pair_solref[racket_pair].tolist() == pytest.approx(
         config.ball_racket_solver.solref
     )
+    assert scene_model.pair_solref[net_pair].tolist() == pytest.approx(
+        config.ball_net_solver.solref
+    )
+    assert scene_model.pair_solimp[net_pair].tolist() == pytest.approx(
+        config.ball_net_solver.solimp
+    )
     assert scene_model.pair_friction[table_pair].tolist() == pytest.approx(
         pair_friction(config.table.surface_friction)
     )
     assert scene_model.pair_friction[racket_pair].tolist() == pytest.approx(
         pair_friction(config.racket.rubber_friction)
+    )
+    assert scene_model.pair_friction[net_pair].tolist() == pytest.approx(
+        pair_friction(config.table.net_friction)
     )
 
 
@@ -191,7 +202,7 @@ def test_keyframes_are_complete_and_finite(scene_model: mujoco.MjModel) -> None:
     mujoco.mj_forward(scene_model, data)
     assert data.time == pytest.approx(0.0)
     assert all(math.isfinite(value) for value in data.qpos.tolist())
-    assert data.qpos[0:3].tolist() == pytest.approx([-1.77, 0.0, 0.79])
+    assert data.qpos[0:3].tolist() == pytest.approx([-1.77, 0.0, 0.792])
     assert data.qpos[ball_qpos][:3].tolist() == pytest.approx([-1.37, -0.05, 0.95])
     racket = require_id(scene_model, mujoco.mjtObj.mjOBJ_BODY, "racket")
     center = require_id(scene_model, mujoco.mjtObj.mjOBJ_SITE, RACKET_CENTER_SITE)
@@ -219,6 +230,34 @@ def test_robot_stands_for_five_seconds(scene_model: mujoco.MjModel) -> None:
     assert all(math.isfinite(value) for value in data.qpos.tolist())
     assert math.dist(data.qpos[:3].tolist(), initial_position) < 0.02
     assert data.qpos[3] > 0.99
+
+
+@pytest.mark.parametrize("speed", [5.0, 10.0])
+def test_ball_net_contact_damps_and_prevents_tunneling(
+    scene_model: mujoco.MjModel, speed: float
+) -> None:
+    ball_qpos = _ball_qpos_slice(scene_model)
+    ball_joint = require_id(scene_model, mujoco.mjtObj.mjOBJ_JOINT, BALL_JOINT)
+    ball_dof = int(scene_model.jnt_dofadr[ball_joint])
+    stand = require_id(scene_model, mujoco.mjtObj.mjOBJ_KEY, STAND_KEY)
+
+    data = mujoco.MjData(scene_model)
+    mujoco.mj_resetDataKeyframe(scene_model, data, stand)
+    data.qpos[ball_qpos] = (0.2, 0.0, 0.84, 1.0, 0.0, 0.0, 0.0)
+    data.qvel[ball_dof : ball_dof + 6] = (-speed, 0.0, 0.0, 0.0, 0.0, 0.0)
+    mujoco.mj_forward(scene_model, data)
+
+    rebound_vx = math.nan
+    for _ in range(150):
+        mujoco.mj_step(scene_model, data)
+        assert float(data.qpos[ball_qpos][0]) > 0.0
+        vx = float(data.qvel[ball_dof])
+        if vx > 0.0:
+            rebound_vx = vx
+            break
+
+    assert math.isfinite(rebound_vx)
+    assert 0.05 < rebound_vx / speed < 0.35
 
 
 def test_require_id_raises_on_missing_object(scene_model: mujoco.MjModel) -> None:

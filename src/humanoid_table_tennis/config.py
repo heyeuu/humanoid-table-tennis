@@ -156,6 +156,7 @@ class TableConfig(StrictConfig):
     net_height: float = Field(default=0.1525, gt=0, description="球网高度 (m)")
     net_side_overhang: float = Field(default=0.1525, ge=0, description="球网两侧伸出量 (m)")
     surface_friction: float = Field(default=0.25, ge=0, description="台面滑动摩擦系数")
+    net_friction: float = Field(default=0.5, ge=0, description="球网滑动摩擦系数")
     coefficient_of_restitution: float = Field(
         default=0.876,
         gt=0,
@@ -310,6 +311,13 @@ class SimulationConfig(StrictConfig):
             stiffness=1.0e6,
             damping=200.0,
             solimp=(0.98, 0.99, 0.001, 0.5, 2.0),
+        )
+    )
+    ball_net_solver: ContactSolverConfig = Field(
+        default_factory=lambda: ContactSolverConfig(
+            stiffness=3.0e5,
+            damping=700.0,
+            solimp=(0.9, 0.95, 0.001, 0.5, 2.0),
         )
     )
 

@@ -9,21 +9,39 @@ from humanoid_table_tennis.paths import BALL_MODEL_PATH, TABLE_MODEL_PATH
 from humanoid_table_tennis.simulation.scene import (
     BALL_GEOM,
     BALL_JOINT,
+    NET_GEOM,
     TABLETOP_GEOM,
     require_id,
 )
 
-EXPECTED_TABLE_GEOMS = {
-    TABLETOP_GEOM,
-    "table_leg_near_left",
-    "table_leg_near_right",
-    "table_leg_far_left",
-    "table_leg_far_right",
-    "net",
+VISUAL_TABLE_GEOMS = {
+    "table_sideline_left",
+    "table_sideline_right",
+    "table_endline_near",
+    "table_endline_far",
+    "table_center_line",
+    "net_mesh",
+    "net_top_tape",
+    "net_post_left",
+    "net_post_right",
+}
+DEBUG_TABLE_GEOMS = {
     "table_frame_x",
     "table_frame_y",
     "table_frame_z",
 }
+EXPECTED_TABLE_GEOMS = (
+    {
+        TABLETOP_GEOM,
+        "table_leg_near_left",
+        "table_leg_near_right",
+        "table_leg_far_left",
+        "table_leg_far_right",
+        NET_GEOM,
+    }
+    | VISUAL_TABLE_GEOMS
+    | DEBUG_TABLE_GEOMS
+)
 
 
 def test_checked_in_xml_files_match_generator() -> None:
@@ -44,6 +62,19 @@ def test_table_model_matches_config() -> None:
 
     site = require_id(model, mujoco.mjtObj.mjOBJ_SITE, "table_center")
     assert model.site_pos[site].tolist() == pytest.approx([0.0, 0.0, config.surface_height])
+    assert model.site_group[site] == 4
+
+    for name in VISUAL_TABLE_GEOMS:
+        geom = require_id(model, mujoco.mjtObj.mjOBJ_GEOM, name)
+        assert model.geom_contype[geom] == 0
+        assert model.geom_conaffinity[geom] == 0
+        assert model.geom_group[geom] == 2
+
+    for name in DEBUG_TABLE_GEOMS:
+        geom = require_id(model, mujoco.mjtObj.mjOBJ_GEOM, name)
+        assert model.geom_contype[geom] == 0
+        assert model.geom_conaffinity[geom] == 0
+        assert model.geom_group[geom] == 4
 
     tabletop = require_id(model, mujoco.mjtObj.mjOBJ_GEOM, TABLETOP_GEOM)
     size = model.geom_size[tabletop].tolist()
@@ -54,11 +85,15 @@ def test_table_model_matches_config() -> None:
     assert pos[2] + size[2] == pytest.approx(config.surface_height)
     assert model.geom_friction[tabletop].tolist()[0] == pytest.approx(config.surface_friction)
 
-    net = require_id(model, mujoco.mjtObj.mjOBJ_GEOM, "net")
+    net = require_id(model, mujoco.mjtObj.mjOBJ_GEOM, NET_GEOM)
     net_size = model.geom_size[net].tolist()
     net_pos = model.geom_pos[net].tolist()
     assert net_size[1] == pytest.approx(config.half_width + config.net_side_overhang)
     assert net_pos[2] + net_size[2] == pytest.approx(config.surface_height + config.net_height)
+    assert model.geom_friction[net].tolist()[0] == pytest.approx(config.net_friction)
+    assert model.geom_contype[net] == 1
+    assert model.geom_conaffinity[net] == 1
+    assert model.geom_group[net] == 3
 
 
 def test_ball_model_matches_config() -> None:
@@ -108,6 +143,12 @@ def test_generators_apply_custom_configs() -> None:
         ("TABLE_LEG_END_INSET", float("nan")),
         ("TABLE_LEG_SIDE_INSET", float("inf")),
         ("TABLE_LEG_SIDE_INSET", False),
+        ("BORDER_LINE_WIDTH", 0.0),
+        ("CENTER_LINE_WIDTH", -0.001),
+        ("LINE_THICKNESS", 0.0),
+        ("NET_TOP_TAPE_HEIGHT", 0.0),
+        ("NET_TOP_TAPE_THICKNESS", -0.01),
+        ("NET_POST_RADIUS", 0.0),
     ],
 )
 def test_rejects_invalid_table_structural_constants(
@@ -127,4 +168,11 @@ def test_rejects_invalid_leg_position(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(generator, "TABLE_LEG_WIDTH", 3.0)
 
     with pytest.raises(ValueError, match="桌腿位置超出桌板范围"):
+        generator.build_table_xml()
+
+
+def test_rejects_border_line_wider_than_table(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(generator, "BORDER_LINE_WIDTH", 1.0)
+
+    with pytest.raises(ValueError, match="球台边线宽度超出桌面尺寸"):
         generator.build_table_xml()
