@@ -24,8 +24,6 @@ FRAME_SLEEP_SECONDS = 0.001
 def run_viewer(config: SimulationConfig | None = None) -> int:
     """启动被动式查看器并按固定物理步长累加器推进仿真。"""
     sim = Simulation(config=config)
-    timestep = sim.config.timestep
-    max_frame_delta = MAX_STEPS_PER_FRAME * timestep
     state = {"reset": False, "serve": False, "paused": False}
 
     def on_key(keycode: int) -> None:
@@ -46,10 +44,14 @@ def run_viewer(config: SimulationConfig | None = None) -> int:
         accumulator = 0.0
         while viewer.is_running():
             now = time.perf_counter()
+            timestep = float(sim.model.opt.timestep)
+            max_frame_delta = MAX_STEPS_PER_FRAME * timestep if timestep > 0.0 else 0.0
             frame_delta = min(max(now - last_wall_time, 0.0), max_frame_delta)
             last_wall_time = now
 
-            if state["reset"]:
+            reset_this_frame = state["reset"]
+            if reset_this_frame:
+                viewer.sync()
                 sim.reset()
                 accumulator = 0.0
                 state["reset"] = False
@@ -57,7 +59,7 @@ def run_viewer(config: SimulationConfig | None = None) -> int:
                 sim.serve()
                 state["serve"] = False
 
-            if state["paused"]:
+            if state["paused"] or reset_this_frame or timestep <= 0.0:
                 accumulator = 0.0
             else:
                 accumulator += frame_delta

@@ -94,11 +94,13 @@ class Simulation:
         self.data.ctrl[:] = target_array
 
     def step(self, steps: int = 1) -> None:
-        """向前推进指定数量的物理步。"""
+        """向前推进指定数量的物理步，并在步进后刷新运动学派生位置。"""
         if isinstance(steps, bool) or steps < 0:
             raise ValueError(f"steps 必须为非负整数，实际为 {steps!r}")
         for _ in range(steps):
             mujoco.mj_step(self.model, self.data)
+        if steps > 0:
+            mujoco.mj_kinematics(self.model, self.data)
 
     def serve(
         self,

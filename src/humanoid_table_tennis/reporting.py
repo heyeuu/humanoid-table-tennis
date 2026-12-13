@@ -14,20 +14,23 @@ from humanoid_table_tennis.paths import OUTPUTS_DIR, PROJECT_ROOT
 
 def git_info(project_root: Path = PROJECT_ROOT) -> dict[str, str | bool | None]:
     """查询仓库当前 HEAD 提交与工作区脏状态；不可用时返回 ``None`` 字段。"""
-    commit = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=project_root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    status = subprocess.run(
-        ["git", "status", "--porcelain"],
-        cwd=project_root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=project_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        status = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=project_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return {"commit": None, "dirty": None}
     return {
         "commit": commit.stdout.strip() if commit.returncode == 0 else None,
         "dirty": bool(status.stdout.strip()) if status.returncode == 0 else None,

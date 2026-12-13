@@ -34,6 +34,18 @@ def test_git_info_handles_git_failure(tmp_path: Path, monkeypatch: pytest.Monkey
     assert reporting.git_info(tmp_path) == {"commit": None, "dirty": None}
 
 
+def test_git_info_handles_missing_git_executable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def missing_git(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        del args, kwargs
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(subprocess, "run", missing_git)
+
+    assert reporting.git_info(tmp_path) == {"commit": None, "dirty": None}
+
+
 def test_write_json_report_writes_atomically(tmp_path: Path) -> None:
     output_dir = tmp_path / "reports"
     payload = {"metric": 0.876, "label": "球台校准"}

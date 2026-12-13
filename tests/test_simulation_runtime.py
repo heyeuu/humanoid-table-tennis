@@ -5,8 +5,8 @@ import math
 import mujoco
 import pytest
 
-from humanoid_table_tennis.config import SimulationConfig
-from humanoid_table_tennis.simulation import Simulation
+from humanoid_table_tennis.config import BallConfig, RacketConfig, SimulationConfig, TableConfig
+from humanoid_table_tennis.simulation import Simulation, apply_physics_config
 from humanoid_table_tennis.simulation.scene import (
     BALL_NET_PAIR,
     BALL_RACKET_PAIR,
@@ -75,6 +75,23 @@ def test_step_advances_time_and_ball(simulation: Simulation) -> None:
     assert sim.time == pytest.approx(0.1)
     assert sim.ball_position.tolist()[2] < 1.0
     assert all(math.isfinite(value) for value in sim.data.qpos.tolist())
+
+
+def test_step_refreshes_racket_kinematics(simulation: Simulation) -> None:
+    sim = simulation
+    sim.reset()
+    before = sim.racket_center
+    sim.set_joint_targets([0.3] * sim.model.nu)
+
+    sim.step(1)
+    after_step = sim.racket_center
+    mujoco.mj_forward(sim.model, sim.data)
+    after_forward = sim.racket_center
+
+    assert after_step.tolist() != pytest.approx(before.tolist())
+    assert after_step.tolist() == pytest.approx(after_forward.tolist())
+    sim.step(0)
+    assert sim.time == pytest.approx(sim.config.timestep)
 
 
 def test_set_joint_targets(simulation: Simulation) -> None:
@@ -159,3 +176,30 @@ def test_config_overrides_do_not_mutate_external_model(scene_model: mujoco.MjMod
     )
     assert sim.model.geom_friction[net_geom].tolist()[0] == pytest.approx(0.6)
     assert sim.control_decimation == 20
+
+
+@pytest.mark.parametrize(
+    ("override", "match"),
+    [
+        ({"ball": BallConfig(radius=0.025)}, "ball.radius"),
+        ({"ball": BallConfig(mass=0.003)}, "ball.mass"),
+        ({"table": TableConfig(length=3.0)}, "table.tabletop_size"),
+        ({"table": TableConfig(surface_height=0.80)}, "table.surface_height"),
+        ({"table": TableConfig(net_height=0.16)}, "table.net_height"),
+        ({"table": TableConfig(net_side_overhang=0.2)}, "table.net_half_width"),
+        ({"racket": RacketConfig(blade_radius=0.08)}, "racket.blade_collision_size"),
+        ({"racket": RacketConfig(center_distance=0.18)}, "racket.center_distance"),
+        ({"racket": RacketConfig(handle_length=0.12)}, "racket.handle_collision_size"),
+        ({"racket": RacketConfig(blade_mass=0.16)}, "racket.total_mass"),
+    ],
+)
+def test_rejects_mismatched_compiled_geometry_without_mutating_model(
+    scene_model: mujoco.MjModel, override: dict[str, object], match: str
+) -> None:
+    original_timestep = scene_model.opt.timestep
+    config = SimulationConfig().model_copy(update={"timestep": 0.0005, **override})
+
+    with pytest.raises(ValueError, match=match):
+        apply_physics_config(scene_model, config)
+
+    assert scene_model.opt.timestep == pytest.approx(original_timestep)

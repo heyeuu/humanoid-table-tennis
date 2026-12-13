@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+from collections.abc import Sequence
 from pathlib import Path
 
 import mujoco
@@ -11,10 +13,12 @@ from humanoid_table_tennis.config import SimulationConfig, geom_friction, pair_f
 from humanoid_table_tennis.paths import SCENE_PATH
 
 STAND_KEY = "stand"
+BALL_BODY = "ball"
 BALL_JOINT = "ball_freejoint"
 BALL_GEOM = "ball_geom"
 TABLETOP_GEOM = "tabletop"
 NET_GEOM = "net"
+RACKET_BODY = "racket"
 RACKET_CENTER_SITE = "racket_center"
 RACKET_BLADE_GEOM = "racket_blade_collision"
 RACKET_HANDLE_GEOM = "racket_handle_collision"
@@ -43,8 +47,118 @@ def require_id(model: mujoco.MjModel, object_type: int, name: str) -> int:
     return object_id
 
 
+def _require_close(
+    actual: float,
+    expected: float,
+    name: str,
+    *,
+    rel_tol: float = 1e-5,
+    abs_tol: float = 1e-8,
+) -> None:
+    """校验已编译模型参数与配置值一致，不一致时立即抛出 ValueError。"""
+    if not math.isclose(actual, expected, rel_tol=rel_tol, abs_tol=abs_tol):
+        raise ValueError(
+            f"模型几何/惯量与配置不一致（运行时不支持覆盖已编译结构参数）："
+            f"{name} 模型值={actual!r}，配置值={expected!r}"
+        )
+
+
+def _require_vector_close(
+    actual: Sequence[float],
+    expected: Sequence[float],
+    name: str,
+    *,
+    rel_tol: float = 1e-5,
+    abs_tol: float = 1e-8,
+) -> None:
+    """逐分量校验模型向量参数与配置一致。"""
+    if len(actual) != len(expected) or not all(
+        math.isclose(a, b, rel_tol=rel_tol, abs_tol=abs_tol)
+        for a, b in zip(actual, expected, strict=True)
+    ):
+        raise ValueError(
+            f"模型几何/惯量与配置不一致（运行时不支持覆盖已编译结构参数）："
+            f"{name} 模型值={list(actual)!r}，配置值={list(expected)!r}"
+        )
+
+
+def _validate_compiled_geometry(model: mujoco.MjModel, config: SimulationConfig) -> None:
+    """校验已编译模型的球、球台、球网与球拍几何/惯量与 ``SimulationConfig`` 一致。"""
+    ball_body = require_id(model, mujoco.mjtObj.mjOBJ_BODY, BALL_BODY)
+    ball_geom = require_id(model, mujoco.mjtObj.mjOBJ_GEOM, BALL_GEOM)
+    _require_close(float(model.geom_size[ball_geom, 0]), config.ball.radius, "ball.radius")
+    _require_close(float(model.body_mass[ball_body]), config.ball.mass, "ball.mass")
+    _require_vector_close(
+        model.body_inertia[ball_body].tolist(),
+        [config.ball.moment_of_inertia] * 3,
+        "ball.moment_of_inertia",
+    )
+
+    table = config.table
+    tabletop = require_id(model, mujoco.mjtObj.mjOBJ_GEOM, TABLETOP_GEOM)
+    tabletop_size = model.geom_size[tabletop].tolist()
+    tabletop_pos = model.geom_pos[tabletop].tolist()
+    _require_vector_close(
+        tabletop_size,
+        [table.half_length, table.half_width, table.top_thickness / 2.0],
+        "table.tabletop_size",
+    )
+    _require_close(
+        tabletop_pos[2] + tabletop_size[2],
+        table.surface_height,
+        "table.surface_height",
+    )
+
+    net = require_id(model, mujoco.mjtObj.mjOBJ_GEOM, NET_GEOM)
+    net_size = model.geom_size[net].tolist()
+    net_pos = model.geom_pos[net].tolist()
+    _require_close(
+        net_size[1],
+        table.half_width + table.net_side_overhang,
+        "table.net_half_width",
+    )
+    _require_close(2.0 * net_size[2], table.net_height, "table.net_height")
+    _require_close(
+        net_pos[2] + net_size[2],
+        table.surface_height + table.net_height,
+        "table.net_top_height",
+    )
+
+    racket = config.racket
+    racket_body = require_id(model, mujoco.mjtObj.mjOBJ_BODY, RACKET_BODY)
+    blade = require_id(model, mujoco.mjtObj.mjOBJ_GEOM, RACKET_BLADE_GEOM)
+    handle = require_id(model, mujoco.mjtObj.mjOBJ_GEOM, RACKET_HANDLE_GEOM)
+    center = require_id(model, mujoco.mjtObj.mjOBJ_SITE, RACKET_CENTER_SITE)
+    _require_close(float(model.body_mass[racket_body]), racket.total_mass, "racket.total_mass")
+    _require_vector_close(
+        model.geom_size[blade].tolist()[:2],
+        list(racket.blade_collision_size),
+        "racket.blade_collision_size",
+    )
+    _require_close(
+        float(model.geom_pos[blade, 0]), racket.center_distance, "racket.center_distance"
+    )
+    _require_vector_close(
+        model.geom_size[handle].tolist(),
+        list(racket.handle_collision_size),
+        "racket.handle_collision_size",
+    )
+    _require_close(
+        float(model.geom_pos[handle, 0]),
+        racket.handle_length / 2.0,
+        "racket.handle_length",
+    )
+    _require_close(
+        float(model.site_pos[center, 0]),
+        racket.center_distance,
+        "racket.center_site",
+    )
+
+
 def apply_physics_config(model: mujoco.MjModel, config: SimulationConfig) -> None:
-    """原地将仿真配置写入已编译的 ``MjModel``。"""
+    """校验已编译模型的几何/惯量一致性后，原地写入可调物理参数。"""
+    _validate_compiled_geometry(model, config)
+
     model.opt.timestep = config.timestep
     model.opt.integrator = _INTEGRATORS[config.integrator]
     model.opt.cone = _CONES[config.cone]

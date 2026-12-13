@@ -141,8 +141,8 @@ class ContactSolverConfig(StrictConfig):
             raise ValueError(f"solimp 的 width 必须为正，实际为 {self.solimp!r}")
         if not (0.0 < midpoint < 1.0):
             raise ValueError(f"solimp 的 midpoint 必须在 (0, 1)，实际为 {self.solimp!r}")
-        if power <= 0.0:
-            raise ValueError(f"solimp 的 power 必须为正，实际为 {self.solimp!r}")
+        if power < 1.0:
+            raise ValueError(f"solimp 的 power 不能小于 1，实际为 {self.solimp!r}")
         return self
 
 

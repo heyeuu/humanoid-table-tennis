@@ -189,6 +189,7 @@ def test_contact_solver_and_friction_helpers() -> None:
 
     assert contact.solref == pytest.approx((-1.0e6, -60.0))
     assert contact.solimp == pytest.approx((0.98, 0.99, 0.001, 0.5, 2.0))
+    assert ContactSolverConfig(solimp=(0.9, 0.95, 0.001, 0.5, 1.0)).solimp[4] == pytest.approx(1.0)
     assert contact.solreffriction is None
     assert geom_friction(0.25) == pytest.approx((0.25, 0.005, 0.0001))
     assert pair_friction(0.8) == pytest.approx((0.8, 0.8, 0.005, 0.0001, 0.0001))
@@ -201,6 +202,7 @@ def test_contact_solver_and_friction_helpers() -> None:
         {"solimp": (0.9, 0.95, 0.0, 0.5, 2.0)},
         {"solimp": (0.9, 0.95, 0.001, 1.0, 2.0)},
         {"solimp": (0.9, 0.95, 0.001, 0.5, 0.0)},
+        {"solimp": (0.9, 0.95, 0.001, 0.5, 0.5)},
     ):
         with pytest.raises(ValidationError):
             ContactSolverConfig.model_validate(kwargs)
