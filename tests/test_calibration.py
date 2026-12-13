@@ -52,6 +52,11 @@ def test_measure_racket_cor_and_sweep() -> None:
     assert abs(result.cor - result.target_cor) < 0.05
     assert 0.0 <= result.max_penetration < 0.02
 
+    # 低速入射时飞行时间超过 0.3 s，也应能完整测得碰撞与回弹。
+    slow_result = calibration.measure_racket_cor(base, 0.5)
+    assert 0.0 < slow_result.cor < 1.0
+    assert 0.0 <= slow_result.max_penetration < 0.01
+
     with_fric = base.model_copy(
         update={
             "ball_racket_solver": base.ball_racket_solver.model_copy(
@@ -93,6 +98,8 @@ def test_calibration_rejects_invalid_inputs(simulation: Simulation) -> None:
         calibration.measure_racket_cor(base, 0.0)
     with pytest.raises(ValueError, match="start_distance"):
         calibration.measure_racket_cor(base, 5.0, start_distance=-1.0)
+    with pytest.raises(ValueError, match="起始间隙"):
+        calibration.measure_racket_cor(base, 5.0, start_distance=0.001, phase_offset=-0.002)
     with pytest.raises(ValueError, match="speeds"):
         calibration.sweep_ball_drag(base, [])
     with pytest.raises(ValueError, match="speeds"):

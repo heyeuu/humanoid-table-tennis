@@ -29,6 +29,7 @@ TABLE_DEFAULT_DAMPINGS = (40.0, 50.0, 60.0, 65.0, 70.0, 80.0, 100.0)
 TABLE_DEFAULT_FRICTION = 0.25
 
 RACKET_DEFAULT_START_DISTANCE = 0.2
+RACKET_POST_IMPACT_WINDOW_S = 0.1
 RACKET_DEFAULT_PHASE_OFFSETS = (-0.002, -0.001, 0.0, 0.001, 0.002)
 RACKET_DEFAULT_DAMPINGS = (150.0, 200.0, 250.0, 300.0)
 RACKET_DEFAULT_SPEEDS = (5.0, 10.0, 15.0)
@@ -185,11 +186,16 @@ def measure_racket_cor(
     numeric_speed = require_positive_real(speed, "speed")
     numeric_distance = require_positive_real(start_distance, "start_distance")
     numeric_offset = require_finite_real(phase_offset, "phase_offset")
+    gap = numeric_distance + numeric_offset
+    if gap <= 0.0:
+        raise ValueError(
+            f"起始间隙必须为正：start_distance={start_distance!r}, phase_offset={phase_offset!r}"
+        )
 
     racket = config.racket
     blade_radius, blade_half_thickness = racket.blade_collision_size
     radius = config.ball.radius
-    start_x = blade_half_thickness + radius + numeric_distance + numeric_offset
+    start_x = blade_half_thickness + radius + gap
     inertia = config.ball.moment_of_inertia
     contact = config.ball_racket_solver
     friction = pair_friction(racket.rubber_friction)
@@ -234,7 +240,8 @@ def measure_racket_cor(
     incoming = math.nan
     outgoing = math.nan
     max_penetration = 0.0
-    for _ in range(int(0.3 / config.timestep)):
+    max_steps = math.ceil((gap / numeric_speed + RACKET_POST_IMPACT_WINDOW_S) / config.timestep)
+    for _ in range(max_steps):
         previous_vx = float(data.qvel[0])
         mujoco.mj_step(model, data)
         max_penetration = max(max_penetration, blade_half_thickness + radius - float(data.qpos[0]))
